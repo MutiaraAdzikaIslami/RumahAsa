@@ -20,23 +20,35 @@ class RumahController extends Controller
 
     public function index(Request $request)
     {
-        $query = RumahWarga::with(['wilayah', 'surveyor', 'survei']);
+        $baseQuery = RumahWarga::with(['wilayah.parent.parent.parent', 'surveyor', 'survei.komponenSurvei', 'penerimaBantuan.progres']);
 
         // Policy: Surveyor hanya lihat wilayahnya
         $user = auth()->user();
         if ($user->isSurveyor() && $user->wilayah) {
             $wilayahPath = $user->wilayah->path;
-            $query->whereHas('wilayah', function ($q) use ($wilayahPath) {
+            $baseQuery->whereHas('wilayah', function ($q) use ($wilayahPath) {
                 $q->where('path', $wilayahPath)
                   ->orWhere('path', 'like', $wilayahPath . '/%');
             });
         }
 
-        // FIX: Filter berdasarkan nama lokasi (kelurahan/kecamatan/dll)
+        // Hitung 8 kartu status alur sebelum difilter search/status
+        $statusAlurCounts = array_fill_keys(RumahWarga::STATUS_ALUR_LIST, 0);
+        foreach ((clone $baseQuery)->get() as $rmCount) {
+            $stAlur = $rmCount->statusAlur();
+            if (isset($statusAlurCounts[$stAlur])) {
+                $statusAlurCounts[$stAlur]++;
+            }
+        }
+
+        $query = clone $baseQuery;
+
+        // Filter berdasarkan nama KK, kode, alamat, atau nama wilayah
         if ($search = $request->query('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('kode_registrasi', 'like', "%{$search}%")
                   ->orWhere('nama_kepala_keluarga', 'like', "%{$search}%")
+                  ->orWhere('alamat', 'like', "%{$search}%")
                   ->orWhereHas('wilayah', function ($q2) use ($search) {
                       $q2->where('nama', 'like', "%{$search}%");
                   });
@@ -44,7 +56,17 @@ class RumahController extends Controller
         }
 
         if ($status = $request->query('status')) {
-            $query->where('status', $status);
+            if ($status === RumahWarga::STATUS_MENUNGGU_SURVEI) {
+                $query->where('status', RumahWarga::STATUS_DRAF)
+                    ->where(function ($q) {
+                        $q->whereDoesntHave('survei')
+                          ->orWhereDoesntHave('survei.komponenSurvei', function ($qk) {
+                              $qk->whereNotNull('opsi_kondisi_id')->orWhereNotNull('catatan');
+                          });
+                    });
+            } else {
+                $query->where('status', $status);
+            }
         }
 
         if ($wilayahId = $request->query('wilayah_id')) {
@@ -57,23 +79,161 @@ class RumahController extends Controller
             }
         }
 
-        $rumah = $query->latest()->paginate(15);
-        $wilayahList = Wilayah::orderBy('tingkat')->orderBy('nama')->get();
+        $rumah = $query->latest('updated_at')->paginate(15)->withQueryString();
 
-        return view('rumah.index', compact('rumah', 'wilayahList'));
+        // Optimasi dropdown wilayah: utamakan wilayah yang punya rumah atau berada di wilayah tugas surveyor
+        $wilayahQuery = Wilayah::query();
+        if ($user->isSurveyor() && $user->wilayah && $user->wilayah->path) {
+            $wPath = $user->wilayah->path;
+            $wilayahQuery->where(function ($q) use ($wPath) {
+                $q->where('path', $wPath)->orWhere('path', 'like', $wPath . '/%');
+            });
+        } else {
+            $wilayahQuery->where(function ($q) {
+                $q->whereHas('rumahWarga')->orWhereIn('tingkat', ['kabupaten', 'kecamatan']);
+            });
+        }
+        $wilayahList = $wilayahQuery->orderBy('tingkat')->orderBy('nama')->limit(200)->get();
+
+        return view('rumah.index', compact('rumah', 'wilayahList', 'statusAlurCounts'));
+    }
+
+    /**
+     * FR-27: Ekspor Data Rumah ke Excel (.xlsx) atau PDF (.pdf).
+     * Surveyor hanya mengekspor data di wilayah tugasnya, Verifikator & Admin seluruh data.
+     */
+    public function ekspor(Request $request, \App\Modules\Bantuan\Services\LaporanService $laporanService)
+    {
+        $user = auth()->user();
+        $format = strtolower((string) $request->query('format', 'excel'));
+
+        $query = RumahWarga::with(['wilayah.parent.parent.parent', 'surveyor', 'survei.komponenSurvei', 'penerimaBantuan.progres']);
+
+        if ($user->isSurveyor()) {
+            if ($user->wilayah) {
+                $wilayahPath = $user->wilayah->path;
+                $query->whereHas('wilayah', function ($q) use ($wilayahPath) {
+                    $q->where('path', $wilayahPath)
+                      ->orWhere('path', 'like', $wilayahPath . '/%');
+                });
+            } else {
+                $query->where('surveyor_id', $user->id);
+            }
+        }
+
+        if ($search = $request->query('search')) {
+            $query->where(function ($q) use ($search) {
+                $q->where('kode_registrasi', 'like', "%{$search}%")
+                  ->orWhere('nama_kepala_keluarga', 'like', "%{$search}%")
+                  ->orWhere('alamat', 'like', "%{$search}%")
+                  ->orWhereHas('wilayah', function ($q2) use ($search) {
+                      $q2->where('nama', 'like', "%{$search}%");
+                  });
+            });
+        }
+
+        if ($status = $request->query('status')) {
+            if ($status === RumahWarga::STATUS_MENUNGGU_SURVEI) {
+                $query->where('status', RumahWarga::STATUS_DRAF)
+                    ->where(function ($q) {
+                        $q->whereDoesntHave('survei')
+                          ->orWhereDoesntHave('survei.komponenSurvei', function ($qk) {
+                              $qk->whereNotNull('opsi_kondisi_id')->orWhereNotNull('catatan');
+                          });
+                    });
+            } else {
+                $query->where('status', $status);
+            }
+        }
+
+        if ($wilayahId = $request->query('wilayah_id')) {
+            $wilayah = Wilayah::find($wilayahId);
+            if ($wilayah) {
+                $query->whereHas('wilayah', function ($q) use ($wilayah) {
+                    $q->where('id', $wilayah->id)
+                      ->orWhere('path', 'like', $wilayah->path . '/%');
+                });
+            }
+        }
+
+        $daftarRumah = $query->latest('updated_at')->get();
+        $metaFilter = $request->only(['search', 'wilayah_id', 'status']);
+        $timestamp = now()->format('Ymd-His');
+
+        if ($format === 'pdf') {
+            return $laporanService->eksporPdf(
+                jenis:      'rumah_warga',
+                view:       'rumah.pdf.daftar-rumah',
+                viewData:   ['daftarRumah' => $daftarRumah],
+                filename:   "data-rumah-warga-{$timestamp}.pdf",
+                metaFilter: $metaFilter,
+            );
+        }
+
+        $headings = [
+            'No',
+            'Kode Registrasi',
+            'Nama Kepala Keluarga',
+            'NIK (Tersamar)',
+            'Alamat Lengkap',
+            'Wilayah',
+            'Status Alur',
+            'Surveyor',
+            'Terakhir Diperbarui',
+        ];
+
+        $rows = [];
+        foreach ($daftarRumah as $idx => $r) {
+            $rows[] = [
+                $idx + 1,
+                $r->kode_registrasi,
+                $r->nama_kepala_keluarga ?? '-',
+                $r->nik_enc ? $r->nikTersamar() : '-',
+                $r->alamatLengkap(),
+                $r->wilayahSingkat(),
+                $r->statusAlur(),
+                $r->surveyor?->nama ?? '-',
+                $r->terakhirDiperbaruiLabel(),
+            ];
+        }
+
+        return $laporanService->eksporExcel(
+            jenis:      'rumah_warga',
+            headings:   $headings,
+            rows:       $rows,
+            filename:   "data-rumah-warga-{$timestamp}.xlsx",
+            metaFilter: $metaFilter,
+        );
     }
 
     public function create()
     {
-        // Ambil semua RT untuk dropdown wilayah
-        $rtList = Wilayah::where('tingkat', 'rt')->orderBy('nama')->get();
-        
+        // Cascading dropdown: load kabupaten (514 baris, cepat & ringan)
+        // Kecamatan, Kelurahan, RT dimuat via AJAX /wilayah/{id}/children
+        $kabupatenList = Wilayah::where('tingkat', 'kabupaten')
+            ->where('is_aktif', true)
+            ->orderBy('nama')
+            ->get(['id', 'kode', 'nama']);
+
+        // Kecamatan tanpa parent (misal dibuat langsung di environment test/seeder khusus)
+        $kecamatanDirect = Wilayah::where('tingkat', 'kecamatan')
+            ->whereNull('parent_id')
+            ->where('is_aktif', true)
+            ->orderBy('nama')
+            ->get(['id', 'kode', 'nama']);
+
         // FIX: Ambil daftar surveyor untuk dropdown (Admin yang input, pilih surveyor)
         $surveyorList = User::whereHas('role', function ($q) {
             $q->where('kode', 'surveyor');
         })->where('is_aktif', true)->orderBy('nama')->get();
 
-        return view('rumah.create', compact('rtList', 'surveyorList'));
+        // Jika ada old wilayah_id (setelah validasi gagal), preload path untuk re-select
+        $selectedWilayah = null;
+        if ($oldWilayahId = old('wilayah_id')) {
+            $selectedWilayah = Wilayah::with(['parent.parent.parent'])->find($oldWilayahId);
+        }
+
+        return view('rumah.create', compact('kabupatenList', 'kecamatanDirect', 'surveyorList', 'selectedWilayah'));
     }
 
     public function store(Request $request)
@@ -92,7 +252,10 @@ class RumahController extends Controller
             'alamat'                => $isDraft ? 'nullable|string' : 'required|string',
             'latitude'              => 'nullable|numeric',
             'longitude'             => 'nullable|numeric',
-            'wilayah_id'            => $isDraft ? 'nullable|exists:wilayah,id' : 'required|exists:wilayah,id',
+            'wilayah_id'            => $isDraft ? 'nullable' : 'required_without:kelurahan_id|nullable|exists:wilayah,id',
+            'kelurahan_id'          => 'nullable|exists:wilayah,id',
+            'rw_text'               => 'nullable|string|max:10',
+            'rt_text'               => 'nullable|string|max:10',
             // FIX: surveyor_id wajib diisi oleh Admin
             'surveyor_id'           => 'required|exists:users,id',
         ];
@@ -100,7 +263,21 @@ class RumahController extends Controller
         $validated = $request->validate($rules, [
             'nik.size' => 'NIK harus 16 digit.',
             'no_kk.size' => 'No. KK harus 16 digit.',
+            'wilayah_id.required_without' => 'Wilayah kelurahan/RT wajib dipilih.',
         ]);
+
+        // Resolusi RT/RW hierarki sesuai Kemendagri
+        if ($request->filled('kelurahan_id') && $request->filled('rt_text') && $request->filled('rw_text')) {
+            $rt = $this->resolveOrCreateRtWilayah(
+                (int) $request->input('kelurahan_id'),
+                (string) $request->input('rt_text'),
+                (string) $request->input('rw_text')
+            );
+            $validated['wilayah_id'] = $rt->id;
+        } elseif ($request->filled('kelurahan_id') && empty($validated['wilayah_id'])) {
+            $validated['wilayah_id'] = (int) $request->input('kelurahan_id');
+        }
+        unset($validated['kelurahan_id'], $validated['rw_text'], $validated['rt_text']);
 
         $nikEncryptor = app(NikEncryptor::class);
         if (!empty($validated['nik'])) {
@@ -136,6 +313,44 @@ class RumahController extends Controller
             ->with('success', $isDraft ? 'Draf berhasil disimpan.' : 'Data rumah berhasil disimpan.');
     }
 
+    public function resolveOrCreateRtWilayah(int $parentKelurahanId, string $rtText, string $rwText): Wilayah
+    {
+        $parent = Wilayah::findOrFail($parentKelurahanId);
+
+        $rwText = trim($rwText);
+        $rtText = trim($rtText);
+
+        $rwNama = 'RW ' . mb_strtoupper($rwText);
+        $rw = Wilayah::firstOrCreate(
+            ['parent_id' => $parent->id, 'nama' => $rwNama],
+            [
+                'kode'     => 'RW-' . $parent->id . '-' . mb_strtoupper($rwText),
+                'tingkat'  => Wilayah::TINGKAT_RW,
+                'path'     => null,
+                'is_aktif' => true,
+            ],
+        );
+        if (blank($rw->path)) {
+            $rw->forceFill(['path' => ($parent->path ?: '/' . $parent->id) . '/' . $rw->id])->save();
+        }
+
+        $rtNama = 'RT ' . mb_strtoupper($rtText);
+        $rt = Wilayah::firstOrCreate(
+            ['parent_id' => $rw->id, 'nama' => $rtNama],
+            [
+                'kode'     => 'RT-' . $rw->id . '-' . mb_strtoupper($rtText),
+                'tingkat'  => Wilayah::TINGKAT_RT,
+                'path'     => null,
+                'is_aktif' => true,
+            ],
+        );
+        if (blank($rt->path)) {
+            $rt->forceFill(['path' => ($rw->path ?: '/' . $rw->id) . '/' . $rt->id])->save();
+        }
+
+        return $rt->fresh();
+    }
+
     public function show(RumahWarga $rumah)
     {
         $rumah->load(['wilayah', 'surveyor', 'survei.komponenSurvei.komponen', 'survei.komponenSurvei.opsiKondisi', 'survei.komponenSurvei.foto', 'riwayatStatus']);
@@ -144,7 +359,17 @@ class RumahController extends Controller
 
     public function edit(RumahWarga $rumah)
     {
-        $rtList = Wilayah::where('tingkat', 'rt')->orderBy('nama')->get();
+        $kabupatenList = Wilayah::where('tingkat', 'kabupaten')
+            ->where('is_aktif', true)
+            ->orderBy('nama')
+            ->get(['id', 'kode', 'nama']);
+
+        $kecamatanDirect = Wilayah::where('tingkat', 'kecamatan')
+            ->whereNull('parent_id')
+            ->where('is_aktif', true)
+            ->orderBy('nama')
+            ->get(['id', 'kode', 'nama']);
+
         $surveyorList = User::whereHas('role', function ($q) {
             $q->where('kode', 'surveyor');
         })->where('is_aktif', true)->orderBy('nama')->get();
@@ -153,7 +378,12 @@ class RumahController extends Controller
         $nikPlain = $rumah->nik_enc ? $nikEncryptor->decryptNik($rumah->nik_enc) : '';
         $noKkPlain = $rumah->no_kk_enc ? $nikEncryptor->decryptNoKk($rumah->no_kk_enc) : '';
 
-        return view('rumah.edit', compact('rumah', 'rtList', 'surveyorList', 'nikPlain', 'noKkPlain'));
+        // Preload parent chain untuk re-select cascading dropdown saat edit
+        $selectedWilayah = $rumah->wilayah_id
+            ? Wilayah::with(['parent.parent.parent'])->find($rumah->wilayah_id)
+            : null;
+
+        return view('rumah.edit', compact('rumah', 'kabupatenList', 'kecamatanDirect', 'surveyorList', 'nikPlain', 'noKkPlain', 'selectedWilayah'));
     }
 
     public function update(Request $request, RumahWarga $rumah)
@@ -172,11 +402,27 @@ class RumahController extends Controller
             'alamat'                => $isDraft ? 'nullable|string' : 'required|string',
             'latitude'              => 'nullable|numeric',
             'longitude'             => 'nullable|numeric',
-            'wilayah_id'            => $isDraft ? 'nullable|exists:wilayah,id' : 'required|exists:wilayah,id',
+            'wilayah_id'            => $isDraft ? 'nullable' : 'required_without:kelurahan_id|nullable|exists:wilayah,id',
+            'kelurahan_id'          => 'nullable|exists:wilayah,id',
+            'rw_text'               => 'nullable|string|max:10',
+            'rt_text'               => 'nullable|string|max:10',
             'surveyor_id'           => 'required|exists:users,id',
         ];
 
         $validated = $request->validate($rules);
+
+        // Resolusi RT/RW hierarki sesuai Kemendagri
+        if ($request->filled('kelurahan_id') && $request->filled('rt_text') && $request->filled('rw_text')) {
+            $rt = $this->resolveOrCreateRtWilayah(
+                (int) $request->input('kelurahan_id'),
+                (string) $request->input('rt_text'),
+                (string) $request->input('rw_text')
+            );
+            $validated['wilayah_id'] = $rt->id;
+        } elseif ($request->filled('kelurahan_id') && empty($validated['wilayah_id'])) {
+            $validated['wilayah_id'] = (int) $request->input('kelurahan_id');
+        }
+        unset($validated['kelurahan_id'], $validated['rw_text'], $validated['rt_text']);
 
         $nikEncryptor = app(NikEncryptor::class);
         if (!empty($validated['nik'])) {
