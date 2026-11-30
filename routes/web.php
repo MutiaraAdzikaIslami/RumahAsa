@@ -3,6 +3,8 @@
 use App\Modules\Auth\Http\Controllers\LoginController;
 use App\Modules\Auth\Http\Controllers\PasswordController;
 use App\Modules\Auth\Http\Controllers\SessionController;
+use App\Modules\Dashboard\Http\Controllers\DashboardController;
+use App\Modules\Heatmap\Http\Controllers\HeatmapController;
 use App\Modules\Wilayah\Http\Controllers\WilayahController;
 use Illuminate\Support\Facades\Route;
 
@@ -22,9 +24,22 @@ Route::middleware('auth')->group(function () {
 
 // Dashboard + modul-modul (protected oleh must.change.pwd)
 Route::middleware(['auth', 'must.change.pwd'])->group(function () {
-    Route::get('/dashboard', function () {
-        return view('dashboard.placeholder', ['user' => auth()->user()]);
-    })->name('dashboard');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // FR-31: Heatmap renovasi (Verifikator, Surveyor, Pimpinan) — SCRUM-159 s.d. SCRUM-163
+    Route::get('/heatmap/data', [HeatmapController::class, 'data'])->name('heatmap.data');
+
+    // API Internal Cascading Wilayah (terstandar di dalam grup auth + must.change.pwd)
+    Route::prefix('api/wilayah')->name('api.wilayah.')->group(function () {
+        Route::get('/kabupaten', [WilayahController::class, 'getKabupaten'])
+            ->name('kabupaten');
+        Route::get('/kabupaten/{kabupatenId}/kecamatan', [WilayahController::class, 'getKecamatan'])
+            ->whereNumber('kabupatenId')
+            ->name('kecamatan');
+        Route::get('/kecamatan/{kecamatanId}/kelurahan', [WilayahController::class, 'getKelurahan'])
+            ->whereNumber('kecamatanId')
+            ->name('kelurahan');
+    });
 
     // scrum-17: Kelola Wilayah (FR-08) — admin only
     Route::middleware('role:manage-wilayah')->prefix('wilayah')->name('wilayah.')->group(function () {
@@ -35,7 +50,7 @@ Route::middleware(['auth', 'must.change.pwd'])->group(function () {
 
     // scrum-14: Kelola User (FR-05) — admin only
     Route::middleware('role:manage-users')->prefix('users')->name('users.')->group(function () {
-        Route::get('/view', fn () => view('users.index'))->name('view');
+        Route::get('/view', [\App\Modules\Users\Http\Controllers\UserController::class, 'index'])->name('view');
         require __DIR__ . '/../app/Modules/Users/routes.php';
     });
 
@@ -50,9 +65,17 @@ Route::middleware(['auth', 'must.change.pwd'])->group(function () {
         require __DIR__ . '/../app/Modules/Rumah/routes.php';
     });
 
+    // API wilayah children: digunakan form input rumah (cascading dropdown) — semua role bisa akses
+    Route::get('/wilayah/{wilayah}/children', [WilayahController::class, 'children'])->name('wilayah.children');
+
     // scrum-20/21: Survei & Foto (FR-11a, FR-11b)
     Route::prefix('survei')->name('survei.')->group(function () {
         require __DIR__ . '/../app/Modules/Survei/routes.php';
+    });
+
+    // FR-15: Review survei (Verifikator) — SCRUM-110 & SCRUM-111
+    Route::middleware('role:verifikator')->prefix('verifikator')->name('verifikator.')->group(function () {
+        require __DIR__ . '/../app/Modules/Verifikator/routes.php';
     });
 });
 
