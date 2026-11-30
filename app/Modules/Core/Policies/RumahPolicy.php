@@ -51,6 +51,10 @@ class RumahPolicy
             return false;
         }
 
+        if ($user->isAdmin()) {
+            return $rumah->bisaDiedit();
+        }
+
         if (!$user->isSurveyor()) {
             return false;
         }
@@ -64,6 +68,22 @@ class RumahPolicy
         }
 
         return true;
+    }
+
+    /**
+     * Hak akses mengisi survei kelayakan (hanya Surveyor di wilayah tugasnya).
+     */
+    public function survei(User $user, RumahWarga $rumah): bool
+    {
+        if (!$user->isSurveyor()) {
+            return false;
+        }
+
+        if (!$this->rumahDalamWilayahSurveyor($user, $rumah)) {
+            return false;
+        }
+
+        return $rumah->bisaDiedit();
     }
 
     /**
