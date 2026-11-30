@@ -6,9 +6,19 @@
 <div class="space-y-4 max-w-4xl">
     <div class="flex items-center justify-between">
         <h1 class="text-2xl font-bold text-slate-900">Detail Rumah</h1>
-        <div class="space-x-2">
-            @if ($rumah->bisaDiedit())
-                <a href="{{ route('rumah.edit', $rumah) }}" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg">Edit Rumah</a>
+        <div class="flex items-center gap-2">
+            @can('input-rumah')
+                @if ($rumah->bisaDiedit())
+                    <a href="{{ route('rumah.edit', $rumah) }}" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg">Edit Rumah</a>
+                @endif
+            @endcan
+            @can('access-verifikator')
+                @if ($rumah->status === \App\Models\RumahWarga::STATUS_DIAJUKAN)
+                    <a href="{{ route('verifikator.survei.show', $rumah) }}" class="px-4 py-2 bg-amber-500 hover:bg-amber-600 text-slate-900 text-sm font-bold rounded-lg">Review Survei</a>
+                @endif
+            @endcan
+            @if (in_array($rumah->status, [\App\Models\RumahWarga::STATUS_DALAM_RENOVASI, \App\Models\RumahWarga::STATUS_SELESAI], true))
+                <a href="{{ route('bantuan.progres.index', $rumah) }}" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium rounded-lg">Progres Renovasi</a>
             @endif
             <a href="{{ route('rumah.index') }}" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-sm font-medium rounded-lg">Kembali</a>
         </div>
@@ -20,20 +30,15 @@
 
     <div class="bg-white rounded-lg shadow p-4">
         @php
-            $badgeColors = [
-                'Draf' => 'bg-slate-100 text-slate-700',
-                'Diajukan' => 'bg-blue-100 text-blue-700',
-                'Perlu Perbaikan' => 'bg-amber-100 text-amber-700',
-                'Layak Huni' => 'bg-emerald-100 text-emerald-700',
-                'Penerima Bantuan' => 'bg-red-100 text-red-700',
-                'Dalam Renovasi' => 'bg-purple-100 text-purple-700',
-                'Selesai' => 'bg-teal-100 text-teal-700',
-            ];
-            $color = $badgeColors[$rumah->status] ?? 'bg-slate-100 text-slate-700';
+            $stAlur = $rumah->statusAlur();
+            $color = $rumah->badgeStatusClass($stAlur);
         @endphp
-        <div class="flex items-center gap-4">
-            <span class="font-mono text-sm text-slate-500">{{ $rumah->kode_registrasi }}</span>
-            <span class="px-3 py-1 rounded-full text-xs font-medium {{ $color }}">{{ $rumah->status }}</span>
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <span class="font-mono text-sm text-slate-500">{{ $rumah->kode_registrasi }}</span>
+                <span class="px-3 py-1 rounded-full text-xs font-semibold {{ $color }}">{{ $stAlur }}</span>
+            </div>
+            <span class="text-xs text-slate-400">Terakhir diperbarui: {{ $rumah->terakhirDiperbaruiLabel() }}</span>
         </div>
     </div>
 
@@ -102,11 +107,11 @@
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
             <div>
                 <p class="text-slate-500 text-xs">Wilayah</p>
-                <p class="font-medium">{{ $rumah->wilayah?->nama ?? '-' }}</p>
+                <p class="font-medium">{{ $rumah->wilayah?->namaLengkap() ?? '-' }}</p>
             </div>
             <div>
                 <p class="text-slate-500 text-xs">Alamat</p>
-                <p>{{ $rumah->alamat ?? '-' }}</p>
+                <p>{{ $rumah->alamatLengkap() }}</p>
             </div>
             <div>
                 <p class="text-slate-500 text-xs">Latitude</p>
@@ -123,9 +128,12 @@
     <div class="bg-white rounded-lg shadow p-6">
         <div class="flex items-center justify-between mb-4">
             <h2 class="text-lg font-semibold text-slate-900">Survei Kelayakan</h2>
-            @if ($rumah->bisaDiedit())
-                <a href="{{ route('survei.create', $rumah) }}" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg">Isi Survei</a>
-            @endif
+            {{-- RBAC: Hanya Surveyor yang boleh mengisi survei (bukan Admin!) --}}
+            @can('surveyor')
+                @if ($rumah->bisaDiedit())
+                    <a href="{{ route('survei.create', $rumah) }}" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-medium rounded-lg">Isi Survei</a>
+                @endif
+            @endcan
         </div>
         @if ($rumah->survei->isEmpty())
             <p class="text-slate-500 text-sm">Belum ada survei.</p>
