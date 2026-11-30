@@ -119,8 +119,96 @@ class BantuanIndexTest extends TestCase
         $this->actingAs($this->buatUser('verifikator'))
             ->get('/bantuan')
             ->assertOk()
+            ->assertSee('Progres Penerima Bantuan')
+            ->assertSee('DETAIL MONITORING')
+            ->assertSee('Review Penyelesaian Renovasi')
             ->assertSee('Warga Progres')
             ->assertSee('Dalam Renovasi')
             ->assertSee('65%');
+    }
+
+    public function test_verifikator_dan_pimpinan_bisa_melihat_rekap_dana(): void
+    {
+        $rumah = $this->buatRumah('Dalam Renovasi', 'Warga Rekap Dana');
+        $this->buatBantuan($rumah, '2026-10-01');
+
+        $this->actingAs($this->buatUser('verifikator'))
+            ->get('/bantuan/rekap-dana')
+            ->assertOk()
+            ->assertSee('Rekap Dana Bantuan')
+            ->assertSee('Ringkasan per Sumber Program')
+            ->assertSee('Rumah Penerima Dana')
+            ->assertSee('Warga Rekap Dana')
+            ->assertSee('APBD');
+    }
+
+    public function test_ekspor_rekap_dana_excel_dan_pdf_mencatat_audit_log(): void
+    {
+        $rumah = $this->buatRumah('Dalam Renovasi', 'Warga Ekspor Dana');
+        $this->buatBantuan($rumah, '2026-10-01');
+        $verifikator = $this->buatUser('verifikator');
+
+        $resExcel = $this->actingAs($verifikator)
+            ->get('/bantuan/rekap-dana/ekspor?format=excel&tahun=2026');
+        $resExcel->assertOk();
+        $this->assertDatabaseHas('audit_log', [
+            'aksi'    => 'EKSPOR_EXCEL',
+            'entitas' => 'rekap_dana',
+        ]);
+
+        $resPdf = $this->actingAs($verifikator)
+            ->get('/bantuan/rekap-dana/ekspor?format=pdf&tahun=2026');
+        $resPdf->assertOk();
+        $this->assertDatabaseHas('audit_log', [
+            'aksi'    => 'EKSPOR_PDF',
+            'entitas' => 'rekap_dana',
+        ]);
+    }
+
+    public function test_ekspor_daftar_penerima_bantuan_excel_dan_pdf(): void
+    {
+        $rumah = $this->buatRumah('Penerima Bantuan', 'Warga Ekspor Daftar');
+        $verifikator = $this->buatUser('verifikator');
+
+        $this->actingAs($verifikator)
+            ->get('/bantuan/ekspor?format=excel')
+            ->assertOk();
+        $this->assertDatabaseHas('audit_log', [
+            'aksi'    => 'EKSPOR_EXCEL',
+            'entitas' => 'penerima_bantuan',
+        ]);
+
+        $this->actingAs($verifikator)
+            ->get('/bantuan/ekspor?format=pdf&mode=progres')
+            ->assertOk();
+        $this->assertDatabaseHas('audit_log', [
+            'aksi'    => 'EKSPOR_PDF',
+            'entitas' => 'progres_renovasi',
+        ]);
+    }
+
+    public function test_perhitungan_rekap_dana_triwulan_termasuk_batas_31_maret_dan_1_april(): void
+    {
+        $rumahTw1 = $this->buatRumah('Dalam Renovasi', 'Warga Batas Akhir Maret');
+        $this->buatBantuan($rumahTw1, '2026-03-31');
+
+        $rumahTw2 = $this->buatRumah('Dalam Renovasi', 'Warga Batas Awal April');
+        $this->buatBantuan($rumahTw2, '2026-04-01');
+
+        $pimpinan = $this->buatUser('pimpinan');
+
+        // Triwulan 1 (Jan-Mar): memuat 31 Maret, tidak memuat 1 April
+        $this->actingAs($pimpinan)
+            ->get('/bantuan/rekap-dana?tahun=2026&triwulan=1')
+            ->assertOk()
+            ->assertSee('Warga Batas Akhir Maret')
+            ->assertDontSee('Warga Batas Awal April');
+
+        // Triwulan 2 (Apr-Jun): memuat 1 April, tidak memuat 31 Maret
+        $this->actingAs($pimpinan)
+            ->get('/bantuan/rekap-dana?tahun=2026&triwulan=2')
+            ->assertOk()
+            ->assertSee('Warga Batas Awal April')
+            ->assertDontSee('Warga Batas Akhir Maret');
     }
 }
