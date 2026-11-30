@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Wilayah;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 class WilayahKemendagriSeeder extends Seeder
 {
@@ -17,8 +18,15 @@ class WilayahKemendagriSeeder extends Seeder
             return;
         }
 
-        // FIX: PostgreSQL tidak support SET FOREIGN_KEY_CHECKS, gunakan truncate CASCADE
-        Wilayah::truncate();
+        // Jika tabel wilayah sudah berisi data, lewati untuk mencegah pelanggaran foreign key
+        if (Wilayah::exists()) {
+            $this->command->info('Tabel wilayah sudah berisi data, melewati seeding Kemendagri.');
+            return;
+        }
+
+        Schema::disableForeignKeyConstraints();
+        Wilayah::query()->delete();
+        Schema::enableForeignKeyConstraints();
 
         $this->command->info('Memproses data Kemendagri... (Ini bisa memakan waktu 1-3 menit)');
 
