@@ -47,6 +47,7 @@ class HeatmapController extends Controller
 
         // Filter Wilayah
         $filterWilayahId = $request->query('wilayah_id');
+        $activeWilayah = null;
 
         if ($user->isSurveyor()) {
             // Surveyor HANYA melihat wilayah tugasnya
@@ -57,40 +58,30 @@ class HeatmapController extends Controller
                 return response()->json($this->emptyResponse('Surveyor belum memiliki wilayah tugas.'));
             }
 
+            $activeWilayah = $surveyorWilayah;
             $surveyorPath = $surveyorWilayah->path;
 
             if ($filterWilayahId) {
                 $requestedWilayah = Wilayah::find($filterWilayahId);
                 // Pastikan wilayah yang dipilih berada di dalam wilayah tugas surveyor
-                if ($requestedWilayah && ($requestedWilayah->id === $surveyorWilayah->id || str_starts_with($requestedWilayah->path ?? '', $surveyorPath.'/'))) {
-                    $targetPath = $requestedWilayah->path;
-                    $baseQuery->whereHas('wilayah', function ($q) use ($targetPath) {
-                        $q->where('path', $targetPath)
-                            ->orWhere('path', 'like', $targetPath.'/%');
-                    });
-                } else {
-                    // Jika di luar wilayah tugas, tetap batasi ke wilayah tugas surveyor
-                    $baseQuery->whereHas('wilayah', function ($q) use ($surveyorPath) {
-                        $q->where('path', $surveyorPath)
-                            ->orWhere('path', 'like', $surveyorPath.'/%');
-                    });
+                $isWithinScope = $requestedWilayah && (
+                    $requestedWilayah->id === $surveyorWilayah->id
+                    || (! empty($surveyorPath) && str_starts_with($requestedWilayah->path ?? '', $surveyorPath.'/'))
+                );
+
+                if ($isWithinScope) {
+                    $activeWilayah = $requestedWilayah;
                 }
-            } else {
-                $baseQuery->whereHas('wilayah', function ($q) use ($surveyorPath) {
-                    $q->where('path', $surveyorPath)
-                        ->orWhere('path', 'like', $surveyorPath.'/%');
-                });
             }
+
+            $this->applyWilayahFilter($baseQuery, $activeWilayah);
         } else {
             // Verifikator & Pimpinan: Semua wilayah secara default, atau sesuai filter wilayah
             if ($filterWilayahId) {
                 $wilayah = Wilayah::find($filterWilayahId);
                 if ($wilayah) {
-                    $targetPath = $wilayah->path;
-                    $baseQuery->whereHas('wilayah', function ($q) use ($targetPath) {
-                        $q->where('path', $targetPath)
-                            ->orWhere('path', 'like', $targetPath.'/%');
-                    });
+                    $activeWilayah = $wilayah;
+                    $this->applyWilayahFilter($baseQuery, $wilayah);
                 }
             }
         }
@@ -213,6 +204,29 @@ class HeatmapController extends Controller
             $sumberProgram
         );
 
+        $allPoints = $menungguPoints
+            ->concat($sedangDisurveiPoints)
+            ->concat($sedangRenovasiPoints)
+            ->concat($selesaiPoints);
+
+        $bounds = null;
+        if ($allPoints->isNotEmpty()) {
+            $lats = $allPoints->pluck('lat');
+            $lngs = $allPoints->pluck('lng');
+            $bounds = [
+                'south' => (float) $lats->min(),
+                'north' => (float) $lats->max(),
+                'west' => (float) $lngs->min(),
+                'east' => (float) $lngs->max(),
+                'center' => [
+                    round((float) $lats->avg(), 7),
+                    round((float) $lngs->avg(), 7),
+                ],
+            ];
+        }
+
+        $focusLabel = $activeWilayah ? $this->buildReadableWilayahLabel($activeWilayah) : null;
+
         return response()->json([
             'success' => true,
             'layers' => [
@@ -229,8 +243,46 @@ class HeatmapController extends Controller
                 'total' => $totalRumah,
             ],
             'area_distribution' => $areaDistribution,
-            'wilayah_scope' => $user->isSurveyor() ? $user->wilayah?->nama : 'Semua Wilayah',
+            'wilayah_scope' => $focusLabel ?: ($user->isSurveyor() ? ($user->wilayah?->nama ?? 'Wilayah Tugas') : 'Semua Wilayah'),
+            'focus_label' => $focusLabel,
+            'bounds' => $bounds,
         ]);
+    }
+
+    private function applyWilayahFilter($query, Wilayah $wilayah): void
+    {
+        $targetPath = $wilayah->path;
+        $query->whereHas('wilayah', function ($q) use ($wilayah, $targetPath) {
+            $q->where('id', $wilayah->id);
+            if (! empty($targetPath)) {
+                $q->orWhere('path', $targetPath)
+                    ->orWhere('path', 'like', $targetPath.'/%');
+            }
+        });
+    }
+
+    private function buildReadableWilayahLabel(Wilayah $wilayah): string
+    {
+        $ids = array_values(array_filter(explode('/', $wilayah->path ?? '')));
+        if (empty($ids)) {
+            return $wilayah->nama;
+        }
+
+        $ancestors = Wilayah::whereIn('id', $ids)->get(['id', 'nama', 'tingkat'])->keyBy('id');
+        $parts = [];
+        // Ambil nama dari tingkat yang dipilih ke atas (kelurahan -> kecamatan -> kabupaten)
+        $ordered = array_reverse($ids);
+        foreach ($ordered as $id) {
+            $item = $ancestors->get((int) $id);
+            if (! $item) {
+                continue;
+            }
+            if (in_array($item->tingkat, [Wilayah::TINGKAT_KELURAHAN, Wilayah::TINGKAT_KECAMATAN, Wilayah::TINGKAT_KABUPATEN_KOTA], true) || $item->id === $wilayah->id) {
+                $parts[] = $item->nama;
+            }
+        }
+
+        return ! empty($parts) ? implode(', ', array_unique($parts)) : $wilayah->nama;
     }
 
     /**
@@ -261,7 +313,7 @@ class HeatmapController extends Controller
                 });
         })->with('wilayah');
 
-        $houses = $combinedQuery->get(['id', 'wilayah_id']);
+        $houses = $combinedQuery->get(['id', 'wilayah_id', 'latitude', 'longitude']);
         $total = $houses->count();
 
         if ($total === 0) {
@@ -272,7 +324,7 @@ class HeatmapController extends Controller
         }
 
         $isSurveyor = $user->isSurveyor();
-        $countsByArea = [];
+        $areaStats = [];
 
         // Preload hanya Wilayah yang terkait beserta leluhurnya di path (optimal untuk 83k+ wilayah)
         $houseWilayahIds = $houses->pluck('wilayah_id')->filter()->unique()->values();
@@ -289,45 +341,64 @@ class HeatmapController extends Controller
 
         foreach ($houses as $house) {
             if (! $house->wilayah_id || ! isset($wilayahMap[$house->wilayah_id])) {
-                $countsByArea['Lainnya'] = ($countsByArea['Lainnya'] ?? 0) + 1;
-
-                continue;
-            }
-
-            $w = $wilayahMap[$house->wilayah_id];
-
-            if ($isSurveyor) {
-                // Cari entitas tingkat RW dari hierarki path
-                $rwName = $this->findAncestorNameByTingkat($w, Wilayah::TINGKAT_RW, $wilayahMap);
-                $label = $rwName ?? ($w->nama ?? 'Lainnya');
-                $countsByArea[$label] = ($countsByArea[$label] ?? 0) + 1;
+                $label = 'Lainnya';
+                $targetWilayahId = null;
             } else {
-                // Cari entitas tingkat Kelurahan dari hierarki path
-                $kelName = $this->findAncestorNameByTingkat($w, Wilayah::TINGKAT_KELURAHAN, $wilayahMap);
-                $label = $kelName ?? ($w->nama ?? 'Lainnya');
-                $countsByArea[$label] = ($countsByArea[$label] ?? 0) + 1;
+                $w = $wilayahMap[$house->wilayah_id];
+
+                if ($isSurveyor) {
+                    $target = $this->findAncestorByTingkat($w, Wilayah::TINGKAT_RW, $wilayahMap)
+                        ?? $this->findAncestorByTingkat($w, Wilayah::TINGKAT_KELURAHAN, $wilayahMap)
+                        ?? $w;
+                } else {
+                    $target = $this->findAncestorByTingkat($w, Wilayah::TINGKAT_KELURAHAN, $wilayahMap)
+                        ?? $w;
+                }
+
+                $label = $target->nama ?? 'Lainnya';
+                $targetWilayahId = $target->id ?? null;
             }
+
+            if (! isset($areaStats[$label])) {
+                $areaStats[$label] = [
+                    'nama' => $label,
+                    'wilayah_id' => $targetWilayahId,
+                    'count' => 0,
+                    'lat_sum' => 0.0,
+                    'lng_sum' => 0.0,
+                ];
+            }
+
+            $areaStats[$label]['count']++;
+            $areaStats[$label]['lat_sum'] += (float) $house->latitude;
+            $areaStats[$label]['lng_sum'] += (float) $house->longitude;
         }
 
         // Urutkan terbesar ke terkecil
-        arsort($countsByArea);
+        uasort($areaStats, fn ($a, $b) => $b['count'] <=> $a['count']);
 
         $items = [];
         $topLimit = 4;
         $i = 0;
         $lainnyaCount = 0;
 
-        foreach ($countsByArea as $nama => $count) {
-            if ($i < $topLimit && $nama !== 'Lainnya') {
+        foreach ($areaStats as $stat) {
+            if ($i < $topLimit && $stat['nama'] !== 'Lainnya') {
+                $count = $stat['count'];
                 $percentage = $total > 0 ? round(($count / $total) * 100) : 0;
                 $items[] = [
-                    'nama' => $nama,
+                    'nama' => $stat['nama'],
+                    'wilayah_id' => $stat['wilayah_id'],
                     'count' => $count,
                     'percentage' => $percentage,
+                    'center' => $count > 0 ? [
+                        round($stat['lat_sum'] / $count, 7),
+                        round($stat['lng_sum'] / $count, 7),
+                    ] : null,
                 ];
                 $i++;
             } else {
-                $lainnyaCount += $count;
+                $lainnyaCount += $stat['count'];
             }
         }
 
@@ -335,8 +406,10 @@ class HeatmapController extends Controller
             $percentage = $total > 0 ? round(($lainnyaCount / $total) * 100) : 0;
             $items[] = [
                 'nama' => 'Lainnya',
+                'wilayah_id' => null,
                 'count' => $lainnyaCount,
                 'percentage' => $percentage,
+                'center' => null,
             ];
         }
 
@@ -346,17 +419,17 @@ class HeatmapController extends Controller
         ];
     }
 
-    private function findAncestorNameByTingkat(Wilayah $w, string $targetTingkat, $wilayahMap): ?string
+    private function findAncestorByTingkat(Wilayah $w, string $targetTingkat, $wilayahMap): ?Wilayah
     {
         if ($w->tingkat === $targetTingkat) {
-            return $w->nama;
+            return $w;
         }
 
         // Periksa path hierarki misal /1/2/3/4
         $ids = array_filter(explode('/', $w->path ?? ''));
         foreach ($ids as $id) {
             if (isset($wilayahMap[$id]) && $wilayahMap[$id]->tingkat === $targetTingkat) {
-                return $wilayahMap[$id]->nama;
+                return $wilayahMap[$id];
             }
         }
 
@@ -386,6 +459,8 @@ class HeatmapController extends Controller
                 'total' => 0,
             ],
             'wilayah_scope' => '-',
+            'focus_label' => null,
+            'bounds' => null,
         ];
     }
 }
