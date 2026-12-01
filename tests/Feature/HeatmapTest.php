@@ -417,4 +417,44 @@ class HeatmapTest extends TestCase
             ->assertDontSee('Heatmap Status Rumah')
             ->assertDontSee('heatmap-map');
     }
+
+    public function test_filter_wilayah_heatmap_hanya_memuat_wilayah_berisi_data_rumah(): void
+    {
+        // Buat provinsi kosong tanpa rumah (tidak boleh muncul di dropdown)
+        $provKosong = Wilayah::create([
+            'kode' => 'PROV-KOSONG-'.uniqid(),
+            'nama' => 'Aceh Kosong Uji',
+            'tingkat' => Wilayah::TINGKAT_PROVINSI,
+            'is_aktif' => true,
+        ]);
+        $provKosong->update(['path' => '/'.$provKosong->id]);
+
+        // Buat rumah hanya di kelurahan1 (di bawah kecamatan)
+        $this->createRumah([
+            'wilayah_id' => $this->rw1->id,
+            'status' => 'Diajukan',
+            'latitude' => -7.01,
+            'longitude' => 113.85,
+        ]);
+
+        // Verifikator & Pimpinan hanya melihat wilayah yang memiliki data (bukan provinsi kosong)
+        $this->actingAs($this->verifikator)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Kelurahan Sukamaju')
+            ->assertDontSee('Aceh Kosong Uji');
+
+        $this->actingAs($this->pimpinan)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Kelurahan Sukamaju')
+            ->assertDontSee('Aceh Kosong Uji');
+
+        // Surveyor melihat fokus otomatis ke wilayah tugasnya beserta bounds
+        $api = $this->actingAs($this->surveyor)->getJson(route('heatmap.data'));
+        $api->assertOk()
+            ->assertJsonPath('counts.sedang_disurvei', 1)
+            ->assertJsonStructure(['bounds' => ['south', 'north', 'west', 'east', 'center'], 'focus_label']);
+        $this->assertStringContainsString('Kelurahan Sukamaju', (string) $api->json('focus_label'));
+    }
 }

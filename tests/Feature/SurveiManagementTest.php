@@ -139,4 +139,21 @@ class SurveiManagementTest extends TestCase
         $response = $this->actingAs($admin)->get("/survei/rumah/{$this->rumah->id}/survei");
         $response->assertStatus(403);
     }
+
+    public function test_surveyor_bisa_menyimpan_koordinat_gps_pada_form_survei(): void
+    {
+        $survei = $this->initSurvei();
+
+        $response = $this->actingAs($this->surveyor)->put("/survei/rumah/{$this->rumah->id}/survei/{$survei->id}", [
+            'latitude'  => -7.3168500,
+            'longitude' => 112.7852100,
+            'komponen'  => [],
+            'action'    => 'draft',
+        ]);
+
+        $response->assertRedirect();
+        $fresh = $this->rumah->fresh();
+        $this->assertEquals(-7.31685, (float) $fresh->latitude);
+        $this->assertEquals(112.78521, (float) $fresh->longitude);
+    }
 }

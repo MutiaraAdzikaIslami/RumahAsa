@@ -32,17 +32,17 @@
             {{-- Filter Wilayah --}}
             <div class="relative">
                 @if ($role === 'surveyor')
-                    <select id="heatmap-filter-wilayah" class="appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer">
-                        <option value="">{{ $surveyorWilayah ? $surveyorWilayah->nama : 'Wilayah Tugas' }}</option>
+                    <select id="heatmap-filter-wilayah" class="appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium rounded-lg pl-3 pr-8 py-2 max-w-[240px] truncate focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer">
+                        <option value="">{{ $surveyorWilayah ? 'Semua di ' . $surveyorWilayah->nama : 'Wilayah Tugas' }}</option>
                         @foreach ($wilayahList as $w)
-                            <option value="{{ $w->id }}">{{ $w->nama }}</option>
+                            <option value="{{ $w->id }}">{{ $w->display_nama ?? $w->nama }}</option>
                         @endforeach
                     </select>
                 @else
-                    <select id="heatmap-filter-wilayah" class="appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer">
+                    <select id="heatmap-filter-wilayah" class="appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium rounded-lg pl-3 pr-8 py-2 max-w-[260px] truncate focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer">
                         <option value="">Semua Wilayah</option>
                         @foreach ($wilayahList as $w)
-                            <option value="{{ $w->id }}">{{ $w->nama }}</option>
+                            <option value="{{ $w->id }}">{{ $w->display_nama ?? $w->nama }}</option>
                         @endforeach
                     </select>
                 @endif
@@ -95,19 +95,24 @@
         <div class="lg:col-span-8 xl:col-span-9 relative">
             <div id="heatmap-map" class="w-full h-[430px] rounded-xl border border-slate-200 z-0 overflow-hidden bg-slate-50"></div>
 
-            {{-- Surveyor territory badge (top-left inside map) --}}
-            @if ($role === 'surveyor' && $surveyorWilayah)
-                <div class="absolute top-3 left-3 z-[400] bg-white/95 backdrop-blur-sm border border-slate-200 shadow-sm rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-800 flex items-center gap-1.5">
-                    <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-600"></i>
-                    <span>{{ $surveyorWilayah->nama }}</span>
+            {{-- Badge cakupan wilayah aktif & tombol Fokus ke Heatmap --}}
+            <div class="absolute top-3 left-14 right-3 z-[400] flex items-center justify-between gap-2 pointer-events-none">
+                <div id="heatmap-scope-badge" class="pointer-events-auto bg-white/95 backdrop-blur-sm border border-slate-200 shadow-sm rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-800 flex items-center gap-1.5 max-w-[70%] truncate">
+                    <i data-lucide="map-pin" class="w-3.5 h-3.5 text-emerald-600 shrink-0"></i>
+                    <span id="heatmap-scope-text" class="truncate">{{ $role === 'surveyor' && $surveyorWilayah ? $surveyorWilayah->nama : 'Semua Wilayah' }}</span>
                 </div>
-            @endif
+
+                <button type="button" id="heatmap-refocus-btn" class="pointer-events-auto bg-white/95 hover:bg-emerald-50 backdrop-blur-sm border border-slate-200 hover:border-emerald-300 shadow-sm rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-700 hover:text-emerald-800 flex items-center gap-1.5 transition cursor-pointer shrink-0">
+                    <i data-lucide="crosshair" class="w-3.5 h-3.5 text-emerald-600"></i>
+                    <span>Fokus Heatmap</span>
+                </button>
+            </div>
 
             {{-- Empty State Overlay --}}
-            <div id="heatmap-empty-state" class="hidden absolute inset-0 z-[400] bg-white/70 backdrop-blur-[2px] flex items-center justify-center pointer-events-none rounded-xl">
-                <div class="bg-white px-5 py-3 rounded-xl shadow-md border border-slate-200 text-sm font-semibold text-slate-600 flex items-center gap-2">
-                    <i data-lucide="info" class="w-4 h-4 text-slate-400"></i>
-                    <span>Belum ada rumah pada filter ini.</span>
+            <div id="heatmap-empty-state" class="hidden absolute inset-0 z-[400] bg-white/60 backdrop-blur-[1.5px] flex items-center justify-center pointer-events-none rounded-xl">
+                <div class="bg-white px-5 py-3 rounded-xl shadow-md border border-slate-200 text-sm font-semibold text-slate-600 flex items-center gap-2 max-w-md text-center">
+                    <i data-lucide="info" class="w-4 h-4 text-slate-400 shrink-0"></i>
+                    <span id="heatmap-empty-text">Belum ada rumah berkoordinat pada filter ini.</span>
                 </div>
             </div>
         </div>
@@ -231,18 +236,20 @@
 </div>
 
 {{-- Leaflet Assets & Heatmap Logic --}}
+@once
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+@endonce
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const mapElement = document.getElementById('heatmap-map');
-    if (!mapElement) return;
+    if (!mapElement || typeof L === 'undefined') return;
 
-    // Default center (Sukamaju / Jawa Barat / Surabaya)
-    const defaultCenter = [-6.9175, 107.6191];
-    const defaultZoom = 13;
+    // Default center fallback (Jawa Timur / Indonesia) sebelum data API datang
+    const defaultCenter = [-7.2575, 112.7521];
+    const defaultZoom = 11;
 
     // Inisialisasi Peta Leaflet dengan OpenStreetMap
     const map = L.map('heatmap-map', {
@@ -257,33 +264,35 @@ document.addEventListener('DOMContentLoaded', function() {
         attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'
     }).addTo(map);
 
-    // Konfigurasi Gradien Warna per Lapisan
-    const layerGradients = {
+    // Konfigurasi Gradien Warna & Warna Titik per Lapisan
+    const layerConfig = {
         sedang_disurvei: {
-            0.2: '#FED7AA',
-            0.5: '#F97316',
-            0.8: '#C2410C',
-            1.0: '#7C2D12'
+            label: 'Sedang Disurvei',
+            color: '#EA580C',
+            fill: '#FB923C',
+            gradient: { 0.2: '#FED7AA', 0.5: '#F97316', 0.8: '#C2410C', 1.0: '#7C2D12' }
         },
         sedang_renovasi: {
-            0.2: '#BFDBFE',
-            0.5: '#3B82F6',
-            0.8: '#1D4ED8',
-            1.0: '#172554'
+            label: 'Sedang Renovasi',
+            color: '#2563EB',
+            fill: '#60A5FA',
+            gradient: { 0.2: '#BFDBFE', 0.5: '#3B82F6', 0.8: '#1D4ED8', 1.0: '#172554' }
         },
         selesai: {
-            0.2: '#A7F3D0',
-            0.5: '#10B981',
-            0.8: '#047857',
-            1.0: '#064E3B'
+            label: 'Selesai',
+            color: '#059669',
+            fill: '#34D399',
+            gradient: { 0.2: '#A7F3D0', 0.5: '#10B981', 0.8: '#047857', 1.0: '#064E3B' }
         },
         menunggu_disurvei: {
-            0.2: '#E2E8F0',
-            0.5: '#94A3B8',
-            0.8: '#64748B',
-            1.0: '#334155'
+            label: 'Menunggu Disurvei',
+            color: '#475569',
+            fill: '#94A3B8',
+            gradient: { 0.2: '#E2E8F0', 0.5: '#94A3B8', 0.8: '#64748B', 1.0: '#334155' }
         }
     };
+
+    const layerKeys = ['menunggu_disurvei', 'sedang_disurvei', 'sedang_renovasi', 'selesai'];
 
     // State Lapisan
     const activeLayers = {
@@ -293,20 +302,20 @@ document.addEventListener('DOMContentLoaded', function() {
         menunggu_disurvei: true
     };
 
-    const heatLayerInstances = {
-        sedang_disurvei: null,
-        sedang_renovasi: null,
-        selesai: null,
-        menunggu_disurvei: null
-    };
+    const heatLayerInstances = {};
+    const dotLayerInstances = {};
+    const geocodeCache = {};
 
     let latestHeatmapData = null;
 
-    // Ambil Elemen Filter
+    // Ambil Elemen Filter & UI
     const filterTriwulan = document.getElementById('heatmap-filter-triwulan');
     const filterWilayah = document.getElementById('heatmap-filter-wilayah');
     const filterSumberProgram = document.getElementById('heatmap-filter-sumber-program');
     const emptyStateEl = document.getElementById('heatmap-empty-state');
+    const emptyTextEl = document.getElementById('heatmap-empty-text');
+    const scopeTextEl = document.getElementById('heatmap-scope-text');
+    const refocusBtn = document.getElementById('heatmap-refocus-btn');
 
     // Stat Counter Elements
     const statSedangDisurvei = document.getElementById('stat-sedang-disurvei');
@@ -316,6 +325,80 @@ document.addEventListener('DOMContentLoaded', function() {
     const statCardMenunggu = document.getElementById('stat-card-menunggu');
     const areaListContainer = document.getElementById('heatmap-area-list');
     const totalRumahLabel = document.getElementById('heatmap-total-rumah');
+
+    // Kumpulkan semua titik aktif saat ini
+    function getActivePoints() {
+        let pts = [];
+        if (!latestHeatmapData || !latestHeatmapData.layers) return pts;
+        layerKeys.forEach(k => {
+            if (activeLayers[k] && Array.isArray(latestHeatmapData.layers[k])) {
+                latestHeatmapData.layers[k].forEach(p => {
+                    if (typeof p.lat === 'number' && typeof p.lng === 'number') {
+                        pts.push([p.lat, p.lng]);
+                    }
+                });
+            }
+        });
+        return pts;
+    }
+
+    // Fokuskan peta ke titik heatmap yang tersedia, atau ke nama wilayah jika belum ada koordinat
+    function focusMap(points, focusLabel) {
+        map.invalidateSize();
+
+        if (points && points.length > 0) {
+            if (emptyStateEl) emptyStateEl.classList.add('hidden');
+
+            if (points.length === 1) {
+                map.setView(points[0], 15, { animate: true });
+                return;
+            }
+
+            const bounds = L.latLngBounds(points);
+            if (bounds.getNorthEast().equals(bounds.getSouthWest())) {
+                map.setView(points[0], 15, { animate: true });
+            } else {
+                map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15, animate: true });
+            }
+            return;
+        }
+
+        // Tidak ada titik berkoordinat pada filter aktif
+        if (emptyTextEl) {
+            emptyTextEl.textContent = focusLabel
+                ? `Belum ada rumah berkoordinat di ${focusLabel} pada filter ini.`
+                : 'Belum ada rumah berkoordinat pada filter ini.';
+        }
+        if (emptyStateEl) emptyStateEl.classList.remove('hidden');
+
+        // Jika ada target wilayah (misal Surveyor Kedung Baruk atau filter wilayah tertentu), geser peta ke wilayah tersebut
+        if (focusLabel) {
+            geocodeRegionAndFocus(focusLabel);
+        }
+    }
+
+    function geocodeRegionAndFocus(regionLabel) {
+        const cleanQuery = `${regionLabel}, Indonesia`;
+        if (geocodeCache[cleanQuery]) {
+            const cached = geocodeCache[cleanQuery];
+            map.setView([cached.lat, cached.lng], 14, { animate: true });
+            return;
+        }
+
+        fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(cleanQuery)}`, {
+            headers: { 'Accept': 'application/json' }
+        })
+        .then(r => r.ok ? r.json() : [])
+        .then(results => {
+            if (results && results.length > 0) {
+                const lat = parseFloat(results[0].lat);
+                const lng = parseFloat(results[0].lon);
+                geocodeCache[cleanQuery] = { lat, lng };
+                map.setView([lat, lng], 14, { animate: true });
+            }
+        })
+        .catch(() => {});
+    }
 
     // Fetch Heatmap Data dari API
     function fetchHeatmapData() {
@@ -342,6 +425,9 @@ document.addEventListener('DOMContentLoaded', function() {
         })
         .then(data => {
             latestHeatmapData = data;
+            if (scopeTextEl && data.wilayah_scope) {
+                scopeTextEl.textContent = data.wilayah_scope;
+            }
             renderHeatmapLayers(data);
             updateStatsAndBreakdown(data);
         })
@@ -350,52 +436,64 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Render Lapisan Heatmap ke Peta
+    // Render Lapisan Heatmap & Titik Halo (tanpa data pribadi warga) ke Peta
     function renderHeatmapLayers(data) {
         if (!data || !data.layers) return;
 
-        let allPointsForBounds = [];
+        map.invalidateSize();
 
-        // Update / Buat layer untuk tiap status
-        ['menunggu_disurvei', 'sedang_disurvei', 'sedang_renovasi', 'selesai'].forEach(layerKey => {
-            // Hapus layer lama jika ada
+        layerKeys.forEach(layerKey => {
             if (heatLayerInstances[layerKey]) {
                 map.removeLayer(heatLayerInstances[layerKey]);
                 heatLayerInstances[layerKey] = null;
             }
+            if (dotLayerInstances[layerKey]) {
+                map.removeLayer(dotLayerInstances[layerKey]);
+                dotLayerInstances[layerKey] = null;
+            }
 
             const rawPoints = data.layers[layerKey] || [];
-            const heatPoints = rawPoints.map(p => [p.lat, p.lng, p.weight || 0.8]);
+            const cfg = layerConfig[layerKey];
 
-            if (heatPoints.length > 0) {
-                const heatLayer = L.heatLayer(heatPoints, {
-                    radius: 28,
-                    blur: 20,
-                    maxZoom: 17,
-                    max: 1.0,
-                    gradient: layerGradients[layerKey]
-                });
+            if (rawPoints.length > 0) {
+                const heatPoints = rawPoints.map(p => [p.lat, p.lng, p.weight || 1.0]);
 
-                heatLayerInstances[layerKey] = heatLayer;
+                if (typeof L.heatLayer === 'function') {
+                    const heatLayer = L.heatLayer(heatPoints, {
+                        radius: 34,
+                        blur: 22,
+                        minOpacity: 0.45,
+                        maxZoom: 16,
+                        max: 1.0,
+                        gradient: cfg.gradient
+                    });
+                    heatLayerInstances[layerKey] = heatLayer;
+                    if (activeLayers[layerKey]) {
+                        heatLayer.addTo(map);
+                    }
+                }
 
+                // Titik lokasi agregat halus (hanya menampilkan status lapisan, tanpa data pribadi warga)
+                const dotGroup = L.layerGroup(
+                    rawPoints.map(p => L.circleMarker([p.lat, p.lng], {
+                        radius: 6,
+                        color: cfg.color,
+                        fillColor: cfg.fill,
+                        fillOpacity: 0.75,
+                        weight: 1.5,
+                    }).bindTooltip(cfg.label, { direction: 'top', offset: [0, -6] }))
+                );
+                dotLayerInstances[layerKey] = dotGroup;
                 if (activeLayers[layerKey]) {
-                    heatLayer.addTo(map);
-                    allPointsForBounds = allPointsForBounds.concat(rawPoints.map(p => [p.lat, p.lng]));
+                    dotGroup.addTo(map);
                 }
             }
         });
 
-        // Penyesuaian viewport peta
-        if (allPointsForBounds.length > 0) {
-            emptyStateEl.classList.add('hidden');
-            const bounds = L.latLngBounds(allPointsForBounds);
-            map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 });
-        } else {
-            emptyStateEl.classList.remove('hidden');
-        }
+        focusMap(getActivePoints(), data.focus_label);
     }
 
-    // Update Counter dan Area Terbanyak
+    // Update Counter dan Area Terbanyak (klik area langsung fokus ke peta)
     function updateStatsAndBreakdown(data) {
         if (!data) return;
 
@@ -418,7 +516,6 @@ document.addEventListener('DOMContentLoaded', function() {
         const total = counts.total || 0;
         if (totalRumahLabel) totalRumahLabel.textContent = `${total} rumah`;
 
-        // Render Area Terbanyak
         if (areaListContainer) {
             const distribution = data.area_distribution?.items || [];
             if (distribution.length === 0) {
@@ -427,25 +524,38 @@ document.addEventListener('DOMContentLoaded', function() {
                 `;
             } else {
                 let html = '';
-                distribution.forEach(item => {
+                distribution.forEach((item, idx) => {
+                    const hasCenter = Array.isArray(item.center) && item.center.length === 2;
                     html += `
-                        <div>
+                        <button type="button"
+                            data-area-idx="${idx}"
+                            class="heatmap-area-item w-full text-left group rounded-lg p-1.5 -mx-1.5 ${hasCenter ? 'hover:bg-emerald-50/70 cursor-pointer' : 'cursor-default'} transition">
                             <div class="flex justify-between items-center mb-1">
-                                <span class="font-medium text-slate-700">${item.nama}</span>
+                                <span class="font-medium text-slate-700 ${hasCenter ? 'group-hover:text-emerald-800' : ''}">${item.nama}</span>
                                 <span class="font-bold text-slate-900">${item.count}</span>
                             </div>
                             <div class="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
                                 <div class="bg-[#1D4034] h-1.5 rounded-full transition-all duration-300" style="width: ${item.percentage}%"></div>
                             </div>
-                        </div>
+                        </button>
                     `;
                 });
                 areaListContainer.innerHTML = html;
+
+                areaListContainer.querySelectorAll('.heatmap-area-item').forEach(btn => {
+                    btn.addEventListener('click', function() {
+                        const idx = parseInt(this.getAttribute('data-area-idx'), 10);
+                        const item = distribution[idx];
+                        if (item && Array.isArray(item.center) && item.center.length === 2) {
+                            map.setView(item.center, 15, { animate: true });
+                        }
+                    });
+                });
             }
         }
     }
 
-    // Event Listener untuk Toggle Lapisan
+    // Event Listener untuk Toggle Lapisan (langsung re-focus peta ke titik lapisan aktif)
     document.querySelectorAll('.heatmap-layer-toggle').forEach(btn => {
         btn.addEventListener('click', function() {
             const layerKey = this.getAttribute('data-layer');
@@ -453,38 +563,37 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (activeLayers[layerKey]) {
                 this.classList.remove('opacity-40', 'bg-slate-100', 'border-slate-300', 'text-slate-400');
-                if (heatLayerInstances[layerKey]) {
-                    heatLayerInstances[layerKey].addTo(map);
-                }
+                if (heatLayerInstances[layerKey]) heatLayerInstances[layerKey].addTo(map);
+                if (dotLayerInstances[layerKey]) dotLayerInstances[layerKey].addTo(map);
             } else {
                 this.classList.add('opacity-40', 'bg-slate-100', 'border-slate-300', 'text-slate-400');
-                if (heatLayerInstances[layerKey]) {
-                    map.removeLayer(heatLayerInstances[layerKey]);
-                }
+                if (heatLayerInstances[layerKey]) map.removeLayer(heatLayerInstances[layerKey]);
+                if (dotLayerInstances[layerKey]) map.removeLayer(dotLayerInstances[layerKey]);
             }
 
-            // Hitung ulang bounds titik aktif
-            let activePoints = [];
-            if (latestHeatmapData && latestHeatmapData.layers) {
-                Object.keys(activeLayers).forEach(k => {
-                    if (activeLayers[k] && latestHeatmapData.layers[k]) {
-                        activePoints = activePoints.concat(latestHeatmapData.layers[k].map(p => [p.lat, p.lng]));
-                    }
-                });
-            }
-
-            if (activePoints.length > 0) {
-                emptyStateEl.classList.add('hidden');
-            } else {
-                emptyStateEl.classList.remove('hidden');
-            }
+            focusMap(getActivePoints(), latestHeatmapData?.focus_label);
         });
     });
+
+    // Tombol Fokus Heatmap
+    if (refocusBtn) {
+        refocusBtn.addEventListener('click', function() {
+            focusMap(getActivePoints(), latestHeatmapData?.focus_label);
+        });
+    }
 
     // Event Listener Filter Changes
     if (filterTriwulan) filterTriwulan.addEventListener('change', fetchHeatmapData);
     if (filterWilayah) filterWilayah.addEventListener('change', fetchHeatmapData);
     if (filterSumberProgram) filterSumberProgram.addEventListener('change', fetchHeatmapData);
+
+    // Pastikan ukuran Leaflet valid setelah animasi halaman selesai
+    setTimeout(() => {
+        map.invalidateSize();
+        if (latestHeatmapData) {
+            focusMap(getActivePoints(), latestHeatmapData.focus_label);
+        }
+    }, 400);
 
     // Initial load
     fetchHeatmapData();

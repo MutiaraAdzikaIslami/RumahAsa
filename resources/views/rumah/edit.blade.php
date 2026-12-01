@@ -169,23 +169,20 @@
             </div>
         </div>
 
-        <div>
-            <h2 class="text-lg font-semibold text-slate-900 mb-3 pb-2 border-b">Koordinat GPS</h2>
-            <div class="flex items-center gap-3 mb-3">
-                <button type="button" @click="ambilGPS()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg">📍 Ambil GPS</button>
-                <span x-show="gpsLoading" class="text-sm text-slate-500">Mengambil lokasi...</span>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Latitude</label>
-                    <input type="text" name="latitude" x-model="latitude" readonly class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono bg-slate-50">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Longitude</label>
-                    <input type="text" name="longitude" x-model="longitude" readonly class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono bg-slate-50">
-                </div>
-            </div>
-        </div>
+        {{-- GPS (Opsional — dapat diklik pada peta atau dilengkapi Surveyor saat survei lapangan) --}}
+        @php
+            $editWilayahQuery = trim(str_replace(['Kel. ', 'Kec. ', 'Kab. '], '', $rumah->wilayahSingkat() ?? ''));
+            $editDefaultMapQuery = $editWilayahQuery && $editWilayahQuery !== '-' ? ($editWilayahQuery . ', Indonesia') : '';
+        @endphp
+        <x-gps-map-picker
+            :latitude="old('latitude', $rumah->latitude ?? '')"
+            :longitude="old('longitude', $rumah->longitude ?? '')"
+            :default-query="$editDefaultMapQuery"
+            :dynamic-selectors="true"
+            title="Koordinat GPS Lokasi Rumah"
+            subtitle="Opsional: klik Cari di Peta sesuai wilayah yang dipilih lalu tandai lokasi rumah, atau perbarui langsung pada peta satelit."
+            badge="Opsional"
+        />
 
         <div class="flex justify-between pt-4 border-t">
             <a href="{{ route('rumah.show', $rumah) }}" class="px-4 py-2 text-sm text-slate-600 hover:text-slate-800">Batal</a>

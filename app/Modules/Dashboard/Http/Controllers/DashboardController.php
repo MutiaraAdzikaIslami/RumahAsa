@@ -72,14 +72,8 @@ class DashboardController extends Controller
             ->take(3)
             ->get();
 
-        // Daftar wilayah untuk filter (dioptimalkan agar tidak memuat 83k kelurahan sekaligus)
-        $wilayahList = Wilayah::where(function ($q) {
-            $q->whereHas('rumahWarga')->orWhereNull('parent_id');
-        })->orderBy('nama')->limit(150)->get();
-
-        if ($wilayahList->isEmpty()) {
-            $wilayahList = Wilayah::orderBy('tingkat')->orderBy('nama')->limit(150)->get();
-        }
+        // Daftar wilayah yang benar-benar memiliki data rumah (hierarki Kabupaten/Kecamatan/Kelurahan)
+        $wilayahList = $this->buildHeatmapWilayahOptions();
 
         $sumberProgramList = ['APBN', 'APBD'];
 
@@ -145,14 +139,8 @@ class DashboardController extends Controller
             ->take(5)
             ->get();
 
-        // Opsi wilayah untuk surveyor (hanya dalam wilayah tugasnya)
-        $wilayahList = [];
-        if ($wilayah) {
-            $wilayahList = Wilayah::where('path', 'like', $wilayah->path.'/%')
-                ->where('tingkat', Wilayah::TINGKAT_RW)
-                ->orderBy('nama')
-                ->get();
-        }
+        // Opsi sub-wilayah di dalam wilayah tugas Surveyor yang memiliki data rumah
+        $wilayahList = $wilayah ? $this->buildHeatmapWilayahOptions($wilayah) : collect();
 
         $sumberProgramList = ['APBN', 'APBD'];
 
@@ -192,13 +180,8 @@ class DashboardController extends Controller
             ->take(5)
             ->get();
 
-        $wilayahList = Wilayah::where(function ($q) {
-            $q->whereHas('rumahWarga')->orWhereNull('parent_id');
-        })->orderBy('nama')->limit(150)->get();
-
-        if ($wilayahList->isEmpty()) {
-            $wilayahList = Wilayah::orderBy('tingkat')->orderBy('nama')->limit(150)->get();
-        }
+        // Daftar wilayah yang benar-benar memiliki data rumah (hierarki Kabupaten/Kecamatan/Kelurahan)
+        $wilayahList = $this->buildHeatmapWilayahOptions();
 
         $sumberProgramList = ['APBN', 'APBD'];
 
@@ -215,5 +198,99 @@ class DashboardController extends Controller
             'wilayahList',
             'sumberProgramList'
         ));
+    }
+
+    /**
+     * Membangun daftar opsi filter wilayah heatmap yang relevan (hanya wilayah
+     * yang memiliki data rumah dalam cakupan role, tanpa wilayah kosong acak).
+     */
+    private function buildHeatmapWilayahOptions(?Wilayah $scopeWilayah = null): \Illuminate\Support\Collection
+    {
+        $rumahQuery = RumahWarga::query()->whereNotNull('wilayah_id');
+
+        if ($scopeWilayah) {
+            $scopePath = $scopeWilayah->path;
+            $rumahQuery->whereHas('wilayah', function ($q) use ($scopeWilayah, $scopePath) {
+                $q->where('id', $scopeWilayah->id);
+                if (! empty($scopePath)) {
+                    $q->orWhere('path', $scopePath)
+                        ->orWhere('path', 'like', $scopePath.'/%');
+                }
+            });
+        }
+
+        $leafIds = $rumahQuery->distinct()->pluck('wilayah_id')->filter()->values();
+        if ($leafIds->isEmpty()) {
+            return collect();
+        }
+
+        $leafWilayahs = Wilayah::whereIn('id', $leafIds)->get(['id', 'nama', 'tingkat', 'path', 'parent_id']);
+
+        $allIds = $leafIds->all();
+        foreach ($leafWilayahs as $lw) {
+            foreach (array_filter(explode('/', $lw->path ?? '')) as $seg) {
+                $allIds[] = (int) $seg;
+            }
+        }
+
+        $wilayahMap = Wilayah::whereIn('id', array_unique($allIds))
+            ->get(['id', 'nama', 'tingkat', 'path', 'parent_id'])
+            ->keyBy('id');
+
+        $allowedTingkat = $scopeWilayah
+            ? [Wilayah::TINGKAT_KECAMATAN, Wilayah::TINGKAT_KELURAHAN, Wilayah::TINGKAT_RW, Wilayah::TINGKAT_RT]
+            : [Wilayah::TINGKAT_KABUPATEN_KOTA, Wilayah::TINGKAT_KECAMATAN, Wilayah::TINGKAT_KELURAHAN];
+
+        $tingkatOrder = [
+            Wilayah::TINGKAT_KABUPATEN_KOTA => 1,
+            Wilayah::TINGKAT_KECAMATAN => 2,
+            Wilayah::TINGKAT_KELURAHAN => 3,
+            Wilayah::TINGKAT_RW => 4,
+            Wilayah::TINGKAT_RT => 5,
+        ];
+
+        $options = collect();
+        foreach ($wilayahMap as $w) {
+            if (! in_array($w->tingkat, $allowedTingkat, true)) {
+                continue;
+            }
+
+            // Untuk Surveyor, hanya tampilkan sub-wilayah di bawah wilayah tugasnya (bukan induk atau wilayah tugas itu sendiri karena sudah jadi default)
+            if ($scopeWilayah) {
+                if ($w->id === $scopeWilayah->id) {
+                    continue;
+                }
+                if (! empty($scopeWilayah->path) && ! str_starts_with($w->path ?? '', $scopeWilayah->path.'/')) {
+                    continue;
+                }
+            }
+
+            $parent = $w->parent_id ? ($wilayahMap[$w->parent_id] ?? null) : null;
+            $label = match ($w->tingkat) {
+                Wilayah::TINGKAT_KABUPATEN_KOTA => $w->nama,
+                Wilayah::TINGKAT_KECAMATAN => 'Kec. '.$w->nama.($parent ? ' — '.$parent->nama : ''),
+                Wilayah::TINGKAT_KELURAHAN => 'Kel. '.$w->nama.($parent ? ' — Kec. '.$parent->nama : ''),
+                Wilayah::TINGKAT_RW => $w->nama.($parent ? ' — '.$parent->nama : ''),
+                Wilayah::TINGKAT_RT => $w->nama.($parent ? ' — '.$parent->nama : ''),
+                default => $w->nama,
+            };
+
+            $w->display_nama = $label;
+            $w->sort_rank = $tingkatOrder[$w->tingkat] ?? 99;
+            $options->push($w);
+        }
+
+        // Fallback jika struktur wilayah uji hanya memiliki tingkat RT/RW tanpa induk kelurahan/kecamatan
+        if ($options->isEmpty() && ! $scopeWilayah) {
+            foreach ($leafWilayahs as $lw) {
+                $lw->display_nama = $lw->nama;
+                $lw->sort_rank = $tingkatOrder[$lw->tingkat] ?? 99;
+                $options->push($lw);
+            }
+        }
+
+        return $options
+            ->sortBy([['sort_rank', 'asc'], ['display_nama', 'asc']])
+            ->values();
     }
 }
