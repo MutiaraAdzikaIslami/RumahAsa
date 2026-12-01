@@ -211,4 +211,29 @@ class BantuanIndexTest extends TestCase
             ->assertSee('Warga Batas Awal April')
             ->assertDontSee('Warga Batas Akhir Maret');
     }
+
+    public function test_pimpinan_melihat_tabel_penerima_dana_nik_tersamar_tanpa_tautan_detail_rumah(): void
+    {
+        $rumah = $this->buatRumah('Dalam Renovasi', 'Siti Penerima Pimpinan');
+        $this->buatBantuan($rumah, '2026-05-15');
+        $pimpinan = $this->buatUser('pimpinan');
+
+        $response = $this->actingAs($pimpinan)
+            ->get('/bantuan/rekap-dana?tahun=2026&triwulan=2')
+            ->assertOk()
+            ->assertSee($rumah->kode_registrasi)
+            ->assertSee('Siti Penerima Pimpinan')
+            ->assertSee($rumah->nikTersamar())
+            ->assertDontSee('href="' . route('bantuan.show', $rumah) . '"', false)
+            ->assertDontSee('href="' . route('rumah.show', $rumah) . '"', false);
+
+        // Pimpinan tidak dapat membuka halaman detail rumah secara langsung (FR-29 / SCRUM-155)
+        $this->actingAs($pimpinan)
+            ->get(route('rumah.show', $rumah))
+            ->assertForbidden();
+
+        $this->actingAs($pimpinan)
+            ->get(route('rumah.index'))
+            ->assertForbidden();
+    }
 }
