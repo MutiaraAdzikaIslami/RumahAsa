@@ -243,11 +243,13 @@
                 </a>
                 @endcan
 
-                {{-- Data Rumah: Semua Peran --}}
+                {{-- Data Rumah: Surveyor, Verifikator, Admin (Pimpinan tidak membuka detail rumah — FR-29) --}}
+                @if ($currRoleKode !== 'pimpinan')
                 <a href="{{ route('rumah.index') }}" class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ (request()->routeIs('rumah.index') && request()->query('status') !== 'Dalam Renovasi') || request()->routeIs('rumah.show') || request()->routeIs('rumah.edit') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
                     <i data-lucide="building-2" class="w-4 h-4"></i>
                     Data Rumah
                 </a>
+                @endif
 
                 {{-- Khusus Admin: Input Rumah Baru --}}
                 @can('input-rumah')
@@ -344,13 +346,13 @@
 
                 {{-- Kanan Header: Pencarian Data Rumah + Pop-up Lonceng Notifikasi + Pop-up Menu Profil --}}
                 <div class="flex items-center gap-3">
-                    <form method="GET" action="{{ route('rumah.index') }}" class="relative hidden sm:block w-64 lg:w-72">
+                    <form method="GET" action="{{ $currRoleKode === 'pimpinan' ? route('bantuan.rekap') : route('rumah.index') }}" class="relative hidden sm:block w-64 lg:w-72">
                         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
                         <input
                             type="text"
                             name="search"
                             value="{{ request('search') }}"
-                            placeholder="Cari data rumah..."
+                            placeholder="{{ $currRoleKode === 'pimpinan' ? 'Cari penerima dana...' : 'Cari data rumah...' }}"
                             class="w-full pl-9 pr-4 py-2 rounded-xl bg-white border border-slate-200/90 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-forest/30 focus:border-forest transition"
                         >
                     </form>

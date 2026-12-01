@@ -105,7 +105,7 @@
                 <h2 class="text-base font-bold text-slate-900">Penyaluran Terbaru</h2>
                 <p class="text-xs text-slate-500">Lima penyaluran terakhir pada periode aktif</p>
             </div>
-            <a href="#" class="text-xs font-semibold text-emerald-800 hover:text-emerald-950 flex items-center gap-1 transition">
+            <a href="{{ route('bantuan.rekap') }}#daftar-penerima-dana" class="text-xs font-semibold text-emerald-800 hover:text-emerald-950 flex items-center gap-1 transition">
                 Lihat semua
                 <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
             </a>

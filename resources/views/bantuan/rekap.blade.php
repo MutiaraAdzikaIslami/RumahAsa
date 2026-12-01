@@ -134,11 +134,19 @@
         </div>
     </div>
 
-    {{-- Kartu 2: Rumah Penerima Dana (Sesuai Mockup Page 3 + Golden Rule Legenda Status) --}}
-    <div class="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+    {{-- Kartu 2: Rumah Penerima Dana (FR-29 + Mockup Page 3 + Golden Rule Legenda Status) --}}
+    <div id="daftar-penerima-dana" class="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
         <div class="p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-                <h2 class="text-base font-extrabold text-slate-900">Rumah Penerima Dana</h2>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h2 class="text-base font-extrabold text-slate-900">Rumah Penerima Dana</h2>
+                    @if (auth()->user()?->isPimpinan())
+                        <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                            <i data-lucide="shield-alert" class="w-3 h-3"></i>
+                            Hanya-Baca · NIK Tersamar
+                        </span>
+                    @endif
+                </div>
                 <p class="text-xs text-slate-500 mt-0.5">Daftar rumah penerima sesuai filter aktif</p>
             </div>
 
@@ -186,7 +194,11 @@
                         <tr class="hover:bg-slate-50/80 transition">
                             <td class="py-4 px-6 font-mono font-bold text-slate-900">
                                 @if ($rm)
-                                    <a href="{{ route('bantuan.show', $rm) }}" class="hover:text-forest hover:underline">{{ $rm->kode_registrasi }}</a>
+                                    @if (auth()->user()?->isPimpinan())
+                                        <span>{{ $rm->kode_registrasi }}</span>
+                                    @else
+                                        <a href="{{ route('bantuan.show', $rm) }}" class="hover:text-forest hover:underline">{{ $rm->kode_registrasi }}</a>
+                                    @endif
                                 @else
                                     -
                                 @endif

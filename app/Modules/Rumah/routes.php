@@ -3,8 +3,11 @@
 use App\Modules\Rumah\Http\Controllers\RumahController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [RumahController::class, 'index'])->name('index');
-Route::get('/ekspor', [RumahController::class, 'ekspor'])->middleware('role:surveyor|verifikator|admin')->name('ekspor');
+// Daftar & detail rumah hanya untuk Surveyor, Verifikator, dan Admin (Pimpinan tidak membuka detail rumah — FR-29)
+Route::middleware('role:surveyor|verifikator|admin')->group(function () {
+    Route::get('/', [RumahController::class, 'index'])->name('index');
+    Route::get('/ekspor', [RumahController::class, 'ekspor'])->name('ekspor');
+});
 
 // RBAC: Hanya Admin yang boleh input rumah baru (FR-10)
 Route::middleware('role:admin')->group(function () {
@@ -12,6 +15,8 @@ Route::middleware('role:admin')->group(function () {
     Route::post('/',      [RumahController::class, 'store'])->name('store');
 });
 
-Route::get('/{rumah}',      [RumahController::class, 'show'])->name('show');
-Route::get('/{rumah}/edit', [RumahController::class, 'edit'])->name('edit');
-Route::put('/{rumah}',      [RumahController::class, 'update'])->name('update');
+Route::middleware('role:surveyor|verifikator|admin')->group(function () {
+    Route::get('/{rumah}',      [RumahController::class, 'show'])->name('show');
+    Route::get('/{rumah}/edit', [RumahController::class, 'edit'])->name('edit');
+    Route::put('/{rumah}',      [RumahController::class, 'update'])->name('update');
+});
