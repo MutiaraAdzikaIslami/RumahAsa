@@ -201,4 +201,50 @@ class RumahManagementTest extends TestCase
         $this->assertDatabaseHas('wilayah', ['nama' => 'RW 005', 'tingkat' => 'rw', 'parent_id' => $kel->id]);
         $this->assertDatabaseHas('wilayah', ['nama' => 'RT 003', 'tingkat' => 'rt']);
     }
+
+    public function test_admin_tidak_mengisi_koordinat_gps_saat_input_atau_edit_rumah(): void
+    {
+        $this->actingAs($this->admin)->post('/rumah', [
+            'nama_kepala_keluarga' => 'Budi Tanpa GPS Admin',
+            'nik'                  => '3515120000000099',
+            'no_kk'                => '3515120000000098',
+            'jumlah_anggota'       => 3,
+            'alamat'               => 'Jl. Alamat Saja No. 9',
+            'wilayah_id'           => $this->rt->id,
+            'surveyor_id'          => $this->surveyor->id,
+            'latitude'             => -7.1234567,
+            'longitude'            => 112.7654321,
+            'action'               => 'save',
+        ])->assertRedirect();
+
+        $rumah = RumahWarga::where('nama_kepala_keluarga', 'Budi Tanpa GPS Admin')->firstOrFail();
+        $this->assertNull($rumah->latitude);
+        $this->assertNull($rumah->longitude);
+
+        // Setelah Surveyor mengisi koordinat, Admin mengubah alamat tidak menimpa koordinat GPS
+        $rumah->update(['latitude' => -7.3168500, 'longitude' => 112.7852100]);
+
+        $this->actingAs($this->admin)->put("/rumah/{$rumah->id}", [
+            'nama_kepala_keluarga' => 'Budi Alamat Diubah',
+            'nik'                  => '3515120000000099',
+            'no_kk'                => '3515120000000098',
+            'alamat'               => 'Jl. Alamat Baru No. 10',
+            'wilayah_id'           => $this->rt->id,
+            'surveyor_id'          => $this->surveyor->id,
+            'latitude'             => -6.0000000,
+            'longitude'            => 106.0000000,
+            'action'               => 'draft',
+        ])->assertRedirect();
+
+        $fresh = $rumah->fresh();
+        $this->assertEquals(-7.31685, (float) $fresh->latitude);
+        $this->assertEquals(112.78521, (float) $fresh->longitude);
+
+        // Koordinat tampil hanya-lihat pada detail rumah untuk Admin
+        $this->actingAs($this->admin)
+            ->get(route('rumah.show', $fresh))
+            ->assertOk()
+            ->assertSee('-7.3168500')
+            ->assertSee('112.7852100');
+    }
 }

@@ -150,15 +150,17 @@
             </div>
         </div>
 
-        {{-- GPS (Opsional — dapat diklik pada peta atau dilengkapi Surveyor saat survei lapangan) --}}
-        <x-gps-map-picker
-            :latitude="old('latitude', '')"
-            :longitude="old('longitude', '')"
-            :dynamic-selectors="true"
-            title="Koordinat GPS Lokasi Rumah"
-            subtitle="Opsional: klik Cari di Peta sesuai wilayah yang dipilih lalu tandai lokasi rumah, atau biarkan Surveyor mengambil koordinat saat survei lapangan."
-            badge="Opsional"
-        />
+        {{-- Catatan Koordinat GPS: hanya diisi oleh Surveyor di lapangan --}}
+        <div class="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 flex items-start gap-2.5 text-xs text-slate-600">
+            <svg class="w-4 h-4 text-emerald-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+            </svg>
+            <div>
+                <p class="font-semibold text-slate-800">Koordinat GPS diisi oleh Surveyor</p>
+                <p class="text-slate-500 mt-0.5">Admin cukup menentukan alamat dan wilayah administratif rumah. Titik koordinat Latitude &amp; Longitude akan diambil oleh Surveyor saat survei lapangan.</p>
+            </div>
+        </div>
 
         {{-- Tombol --}}
         <div class="flex justify-between pt-4 border-t">
@@ -180,29 +182,6 @@ function rumahForm() {
     return {
         nik: '',
         noKk: '',
-        latitude: '{{ old('latitude') }}',
-        longitude: '{{ old('longitude') }}',
-        gpsLoading: false,
-
-        ambilGPS() {
-            if (!navigator.geolocation) {
-                alert('Browser tidak mendukung GPS.');
-                return;
-            }
-            this.gpsLoading = true;
-            navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    this.latitude = pos.coords.latitude.toFixed(7);
-                    this.longitude = pos.coords.longitude.toFixed(7);
-                    this.gpsLoading = false;
-                },
-                (err) => {
-                    alert('Gagal mengambil GPS: ' + err.message);
-                    this.gpsLoading = false;
-                },
-                { enableHighAccuracy: true, timeout: 10000 }
-            );
-        },
     };
 }
 

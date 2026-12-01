@@ -169,20 +169,27 @@
             </div>
         </div>
 
-        {{-- GPS (Opsional — dapat diklik pada peta atau dilengkapi Surveyor saat survei lapangan) --}}
-        @php
-            $editWilayahQuery = trim(str_replace(['Kel. ', 'Kec. ', 'Kab. '], '', $rumah->wilayahSingkat() ?? ''));
-            $editDefaultMapQuery = $editWilayahQuery && $editWilayahQuery !== '-' ? ($editWilayahQuery . ', Indonesia') : '';
-        @endphp
-        <x-gps-map-picker
-            :latitude="old('latitude', $rumah->latitude ?? '')"
-            :longitude="old('longitude', $rumah->longitude ?? '')"
-            :default-query="$editDefaultMapQuery"
-            :dynamic-selectors="true"
-            title="Koordinat GPS Lokasi Rumah"
-            subtitle="Opsional: klik Cari di Peta sesuai wilayah yang dipilih lalu tandai lokasi rumah, atau perbarui langsung pada peta satelit."
-            badge="Opsional"
-        />
+        {{-- Koordinat GPS: Hanya-Lihat (diisi oleh Surveyor saat survei lapangan) --}}
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
+            <div class="flex items-center justify-between gap-2 mb-2">
+                <h2 class="text-sm font-semibold text-slate-900">Koordinat GPS (Hanya-Lihat)</h2>
+                <span class="px-2 py-0.5 text-[11px] font-medium rounded-full bg-slate-200/80 text-slate-700">Diisi oleh Surveyor</span>
+            </div>
+            @if ($rumah->latitude && $rumah->longitude)
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+                    <div class="bg-white rounded-lg border border-slate-200 px-3 py-2">
+                        <p class="text-[11px] text-slate-500">Latitude</p>
+                        <p class="font-mono font-semibold text-slate-800">{{ $rumah->latitude }}</p>
+                    </div>
+                    <div class="bg-white rounded-lg border border-slate-200 px-3 py-2">
+                        <p class="text-[11px] text-slate-500">Longitude</p>
+                        <p class="font-mono font-semibold text-slate-800">{{ $rumah->longitude }}</p>
+                    </div>
+                </div>
+            @else
+                <p class="text-xs text-slate-500">Belum dilengkapi. Koordinat Latitude &amp; Longitude akan terisi setelah Surveyor memperbarui data pada halaman survei lapangan.</p>
+            @endif
+        </div>
 
         <div class="flex justify-between pt-4 border-t">
             <a href="{{ route('rumah.show', $rumah) }}" class="px-4 py-2 text-sm text-slate-600 hover:text-slate-800">Batal</a>
@@ -196,29 +203,6 @@ function rumahForm() {
     return {
         nik: '{{ old('nik', $nikPlain) }}',
         noKk: '{{ old('no_kk', $noKkPlain) }}',
-        latitude: '{{ old('latitude', $rumah->latitude) }}',
-        longitude: '{{ old('longitude', $rumah->longitude) }}',
-        gpsLoading: false,
-
-        ambilGPS() {
-            if (!navigator.geolocation) {
-                alert('Browser tidak mendukung GPS.');
-                return;
-            }
-            this.gpsLoading = true;
-            navigator.geolocation.getCurrentPosition(
-                (pos) => {
-                    this.latitude = pos.coords.latitude.toFixed(7);
-                    this.longitude = pos.coords.longitude.toFixed(7);
-                    this.gpsLoading = false;
-                },
-                (err) => {
-                    alert('Gagal mengambil GPS: ' + err.message);
-                    this.gpsLoading = false;
-                },
-                { enableHighAccuracy: true, timeout: 10000 }
-            );
-        },
     };
 }
 
