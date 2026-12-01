@@ -113,14 +113,26 @@
                 <p class="text-slate-500 text-xs">Alamat</p>
                 <p>{{ $rumah->alamatLengkap() }}</p>
             </div>
-            <div>
-                <p class="text-slate-500 text-xs">Latitude</p>
-                <p class="font-mono">{{ $rumah->latitude ?? '-' }}</p>
-            </div>
-            <div>
-                <p class="text-slate-500 text-xs">Longitude</p>
-                <p class="font-mono">{{ $rumah->longitude ?? '-' }}</p>
-            </div>
+            @if ($rumah->latitude && $rumah->longitude)
+                <div>
+                    <p class="text-slate-500 text-xs">Latitude <span class="text-[10px] text-emerald-700 font-semibold">(Hanya-Lihat · Surveyor)</span></p>
+                    <p class="font-mono font-medium text-slate-900">{{ $rumah->latitude }}</p>
+                </div>
+                <div>
+                    <p class="text-slate-500 text-xs">Longitude <span class="text-[10px] text-emerald-700 font-semibold">(Hanya-Lihat · Surveyor)</span></p>
+                    <div class="flex flex-wrap items-center gap-3">
+                        <p class="font-mono font-medium text-slate-900">{{ $rumah->longitude }}</p>
+                        <a href="https://www.google.com/maps?q={{ $rumah->latitude }},{{ $rumah->longitude }}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline">
+                            Buka di Peta &rarr;
+                        </a>
+                    </div>
+                </div>
+            @else
+                <div class="md:col-span-2">
+                    <p class="text-slate-500 text-xs">Koordinat GPS (Latitude &amp; Longitude)</p>
+                    <p class="text-xs text-slate-400 italic mt-0.5">Belum diisi oleh Surveyor. Koordinat akan tampil otomatis (hanya-lihat) setelah Surveyor melengkapinya pada form survei.</p>
+                </div>
+            @endif
         </div>
     </div>
 
