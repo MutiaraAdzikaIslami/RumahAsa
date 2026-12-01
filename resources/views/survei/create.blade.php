@@ -25,6 +25,20 @@
             </div>
         @endif
 
+        {{-- Koordinat GPS Lokasi Rumah (Surveyor Lapangan) --}}
+        @php
+            $wilayahQuery = trim(str_replace(['Kel. ', 'Kec. ', 'Kab. '], '', $rumah->wilayahSingkat() ?? ''));
+            $defaultMapQuery = $wilayahQuery && $wilayahQuery !== '-' ? ($wilayahQuery . ', Indonesia') : '';
+        @endphp
+        <x-gps-map-picker
+            :latitude="old('latitude', $rumah->latitude ?? '')"
+            :longitude="old('longitude', $rumah->longitude ?? '')"
+            :default-query="$defaultMapQuery"
+            title="Koordinat GPS Lokasi Rumah"
+            subtitle="Klik Akses GPS untuk mengambil lokasi perangkat, atau klik langsung pada peta satelit/jalan tepat di atap rumah warga."
+            badge="Surveyor Lapangan"
+        />
+
         {{-- 7 Komponen --}}
         @foreach ($komponenList as $komponen)
             @php
