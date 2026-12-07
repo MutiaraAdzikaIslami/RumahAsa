@@ -142,8 +142,8 @@
                     <h2 class="text-base font-extrabold text-slate-900">Rumah Penerima Dana</h2>
                     @if (auth()->user()?->isPimpinan())
                         <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                            <i data-lucide="shield-alert" class="w-3 h-3"></i>
-                            Hanya-Baca · NIK Tersamar
+                            <i data-lucide="eye" class="w-3 h-3"></i>
+                            Hanya-Baca · Akses Pimpinan
                         </span>
                     @endif
                 </div>
@@ -206,8 +206,8 @@
                             <td class="py-4 px-4 font-bold text-slate-900">
                                 {{ $rm?->nama_kepala_keluarga ?? '-' }}
                             </td>
-                            <td class="py-4 px-4 font-mono text-slate-500">
-                                {{ $rm && $rm->nik_enc ? $rm->nikTersamar() : '-' }}
+                            <td class="py-4 px-4 font-mono {{ auth()->user()?->isPimpinan() ? 'text-slate-800 font-semibold' : 'text-slate-500' }}">
+                                {{ $rm && $rm->nik_enc ? $rm->nikUntukTampilanLaporan(auth()->user()) : '-' }}
                             </td>
                             <td class="py-4 px-4 text-slate-600">
                                 {{ $rm ? $rm->wilayahSingkat() : '-' }}
@@ -331,7 +331,11 @@
 
             <div class="flex items-center gap-2.5 text-xs text-forest bg-emerald-50/80 border border-emerald-200/70 rounded-xl px-4 py-3">
                 <i data-lucide="shield-check" class="w-4 h-4 flex-shrink-0"></i>
-                <span>NIK pada hasil ekspor ditampilkan tersamar. Aktivitas ini tercatat di audit log.</span>
+                @if (auth()->user()?->isPimpinan())
+                    <span>NIK ditampilkan penuh sesuai hak akses Pimpinan. Aktivitas ekspor ini tercatat di audit log.</span>
+                @else
+                    <span>NIK pada hasil ekspor ditampilkan tersamar. Aktivitas ini tercatat di audit log.</span>
+                @endif
             </div>
 
             <div class="flex items-center justify-end gap-2.5 pt-1">

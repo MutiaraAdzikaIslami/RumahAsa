@@ -119,12 +119,12 @@ class RumahPolicy
     }
 
     /**
-     * Hak akses melihat NIK lengkap (Verifikator dan Admin).
-     * - Pimpinan & Surveyor melihat NIK tersamar.
+     * Hak akses melihat NIK lengkap (Verifikator, Admin, dan Pimpinan — SCRUM-195).
+     * - Surveyor tetap melihat NIK tersamar.
      */
     public function lihatNikPenuh(User $user): bool
     {
-        return $user->isVerifikator() || $user->isAdmin();
+        return $user->isVerifikator() || $user->isAdmin() || $user->isPimpinan();
     }
 
     /**

@@ -130,11 +130,37 @@ class RumahWarga extends Model
         return in_array($this->status, [self::STATUS_DRAF, self::STATUS_PERLU_PERBAIKAN]);
     }
 
+    public function nikPenuh(): string
+    {
+        if (!$this->nik_enc) {
+            return '-';
+        }
+
+        return app(\App\Modules\Core\Services\NikEncryptor::class)->decryptNik($this->nik_enc);
+    }
+
     public function nikTersamar(): string
     {
         $nik = app(\App\Modules\Core\Services\NikEncryptor::class)->decryptNik($this->nik_enc);
         if (strlen($nik) < 16) return $nik;
         return substr($nik, 0, 6) . str_repeat('*', 6) . substr($nik, -4);
+    }
+
+    /**
+     * SCRUM-196: Tampilkan NIK penuh khusus untuk Pimpinan pada halaman & ekspor laporan,
+     * sementara role lain tetap mengikuti tampilan NIK tersamar.
+     */
+    public function nikUntukTampilanLaporan(?User $user = null): string
+    {
+        if (!$this->nik_enc) {
+            return '-';
+        }
+
+        if ($user?->isPimpinan()) {
+            return $this->nikPenuh();
+        }
+
+        return $this->nikTersamar();
     }
 
     public function noKkTersamar(): string

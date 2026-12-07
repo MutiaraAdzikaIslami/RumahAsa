@@ -64,6 +64,7 @@
         </tbody>
     </table>
 
+    @php $showFullNik = (bool) auth()->user()?->isPimpinan(); @endphp
     <h3>2. Daftar Rumah Penerima Dana</h3>
     <table>
         <thead>
@@ -71,7 +72,7 @@
                 <th>No</th>
                 <th>Kode</th>
                 <th>Nama Kepala Keluarga</th>
-                <th>NIK (Tersamar)</th>
+                <th>{{ $showFullNik ? 'NIK' : 'NIK (Tersamar)' }}</th>
                 <th>Wilayah</th>
                 <th>Jenis Bantuan</th>
                 <th>Sumber</th>
@@ -87,7 +88,7 @@
                     <td>{{ $idx + 1 }}</td>
                     <td>{{ $rm?->kode_registrasi ?? '-' }}</td>
                     <td><strong>{{ $rm?->nama_kepala_keluarga ?? '-' }}</strong></td>
-                    <td>{{ $rm && $rm->nik_enc ? $rm->nikTersamar() : '-' }}</td>
+                    <td>{{ $rm && $rm->nik_enc ? $rm->nikUntukTampilanLaporan(auth()->user()) : '-' }}</td>
                     <td>{{ $rm ? $rm->wilayahSingkat() : '-' }}</td>
                     <td>{{ $b->jenis_bantuan }}</td>
                     <td>{{ $b->sumber_program ?: 'APBD' }}</td>
@@ -104,7 +105,11 @@
     </table>
 
     <div class="footer">
-        Dokumen resmi RumahAsa &middot; Sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP), NIK warga ditampilkan dalam format tersamar dan aktivitas ekspor ini tercatat di dalam Audit Log sistem.
+        @if ($showFullNik)
+            Dokumen resmi RumahAsa &middot; NIK ditampilkan penuh sesuai hak akses role Pimpinan dan aktivitas ekspor ini tercatat di dalam Audit Log sistem.
+        @else
+            Dokumen resmi RumahAsa &middot; Sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP), NIK warga ditampilkan dalam format tersamar dan aktivitas ekspor ini tercatat di dalam Audit Log sistem.
+        @endif
     </div>
 </body>
 </html>

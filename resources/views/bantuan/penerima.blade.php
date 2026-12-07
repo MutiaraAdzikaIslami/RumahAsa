@@ -149,7 +149,7 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-y-5 gap-x-8 text-xs">
             <div class="pb-3 border-b border-slate-100">
                 <span class="text-slate-400 block mb-1">NIK Pemilik</span>
-                <span class="font-mono font-bold text-slate-900 text-sm">{{ $rumah->nik_enc ? $rumah->nikTersamar() : '-' }}</span>
+                <span class="font-mono font-bold text-slate-900 text-sm">{{ $rumah->nik_enc ? $rumah->nikUntukTampilanLaporan(auth()->user()) : '-' }}</span>
             </div>
             <div class="pb-3 border-b border-slate-100">
                 <span class="text-slate-400 block mb-1">Jumlah Keluarga</span>
