@@ -8,8 +8,10 @@ use App\Models\User;
 use App\Models\Wilayah;
 use App\Modules\Core\Services\AuditLogger;
 use App\Modules\Core\Services\NikEncryptor;
+use App\Support\NominalFormatter;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Validation\ValidationException;
 
 class RumahController extends Controller
 {
@@ -206,6 +208,113 @@ class RumahController extends Controller
         );
     }
 
+    /**
+     * SCRUM-175: Daftar surveyor aktif yang bertugas pada Kabupaten/Kota dari wilayah terpilih.
+     * Menjamin tidak ada duplikasi nama surveyor dan hanya menampilkan surveyor di lokasi terkait.
+     */
+    public function surveyorByWilayah(Request $request)
+    {
+        $wilayahId = $request->query('wilayah_id') ?? $request->query('kabupaten_id');
+        if (!$wilayahId) {
+            return response()->json([
+                'wilayah_id'   => null,
+                'kabupaten_id' => null,
+                'wilayah_nama' => null,
+                'data'         => [],
+            ]);
+        }
+
+        $wilayah = Wilayah::with('parent.parent.parent')->find($wilayahId);
+        if (!$wilayah) {
+            return response()->json([
+                'wilayah_id'   => null,
+                'kabupaten_id' => null,
+                'wilayah_nama' => null,
+                'data'         => [],
+            ]);
+        }
+
+        $kabupaten = $wilayah->resolveKabupaten();
+        $surveyors = $this->getActiveSurveyorsForWilayah($wilayah);
+
+        return response()->json([
+            'wilayah_id'   => $wilayah->id,
+            'kabupaten_id' => $kabupaten?->id,
+            'wilayah_nama' => $kabupaten?->nama ?? $wilayah->nama,
+            'data'         => $surveyors->map(fn (User $s) => [
+                'id'           => $s->id,
+                'nama'         => $s->nama,
+                'wilayah_nama' => $s->wilayah?->resolveKabupaten()?->nama ?? $s->wilayah?->nama ?? 'Tanpa Wilayah',
+            ])->values()->all(),
+        ]);
+    }
+
+    /**
+     * Ambil daftar surveyor aktif (unik, tanpa duplikasi) yang wilayah tugasnya
+     * mencakup wilayah rumah yang dipilih (level Kabupaten/Kota maupun hierarki lokal).
+     */
+    private function getActiveSurveyorsForWilayah(?Wilayah $targetWilayah)
+    {
+        if (!$targetWilayah) {
+            return collect();
+        }
+
+        $surveyors = User::with(['role', 'wilayah.parent.parent.parent'])
+            ->whereHas('role', fn ($q) => $q->where('kode', 'surveyor'))
+            ->where('is_aktif', true)
+            ->orderBy('nama')
+            ->get()
+            ->unique('id');
+
+        return $surveyors
+            ->filter(fn (User $s) => $this->isSurveyorValidForWilayah($s, $targetWilayah))
+            ->values();
+    }
+
+    /**
+     * Validasi bahwa surveyor aktif, ber-role surveyor, dan wilayah tugasnya mencakup lokasi rumah.
+     */
+    private function isSurveyorValidForWilayah(?User $surveyor, ?Wilayah $targetWilayah): bool
+    {
+        if (!$surveyor || !$surveyor->is_aktif || !$surveyor->isSurveyor()) {
+            return false;
+        }
+
+        if (!$targetWilayah) {
+            return true;
+        }
+
+        $surveyorWilayah = $surveyor->wilayah;
+        if (!$surveyorWilayah) {
+            return false;
+        }
+
+        if ((int) $surveyorWilayah->id === (int) $targetWilayah->id) {
+            return true;
+        }
+
+        // Bandingkan di tingkat Kabupaten/Kota (aturan utama SCRUM-174 & SCRUM-178)
+        $targetKab = $targetWilayah->resolveKabupaten();
+        $surveyorKab = $surveyorWilayah->resolveKabupaten();
+
+        if ($targetKab) {
+            return $surveyorKab !== null && (int) $surveyorKab->id === (int) $targetKab->id;
+        }
+
+        // Fallback untuk hierarki wilayah lokal tanpa node Kabupaten (seperti test/seeder lokal)
+        if ($surveyorWilayah->path && $targetWilayah->path) {
+            if (str_starts_with($targetWilayah->path, $surveyorWilayah->path . '/')) {
+                return true;
+            }
+            $surveyorRoot = explode('/', trim($surveyorWilayah->path, '/'))[0] ?? null;
+            $targetRoot = explode('/', trim($targetWilayah->path, '/'))[0] ?? null;
+
+            return $surveyorRoot !== null && $surveyorRoot === $targetRoot;
+        }
+
+        return false;
+    }
+
     public function create()
     {
         // Cascading dropdown: load kabupaten (514 baris, cepat & ringan)
@@ -222,22 +331,26 @@ class RumahController extends Controller
             ->orderBy('nama')
             ->get(['id', 'kode', 'nama']);
 
-        // FIX: Ambil daftar surveyor untuk dropdown (Admin yang input, pilih surveyor)
-        $surveyorList = User::whereHas('role', function ($q) {
-            $q->where('kode', 'surveyor');
-        })->where('is_aktif', true)->orderBy('nama')->get();
-
-        // Jika ada old wilayah_id (setelah validasi gagal), preload path untuk re-select
+        // Jika ada old wilayah_id / kabupaten_id (setelah validasi gagal), preload path & filter surveyor
         $selectedWilayah = null;
-        if ($oldWilayahId = old('wilayah_id')) {
-            $selectedWilayah = Wilayah::with(['parent.parent.parent'])->find($oldWilayahId);
+        $preloadWilayahId = old('wilayah_id') ?: old('kelurahan_id') ?: old('kecamatan_id') ?: old('kabupaten_id');
+        if ($preloadWilayahId) {
+            $selectedWilayah = Wilayah::with(['parent.parent.parent'])->find($preloadWilayahId);
         }
+
+        $surveyorList = $selectedWilayah
+            ? $this->getActiveSurveyorsForWilayah($selectedWilayah)
+            : collect();
 
         return view('rumah.create', compact('kabupatenList', 'kecamatanDirect', 'surveyorList', 'selectedWilayah'));
     }
 
     public function store(Request $request)
     {
+        if ($request->has('penghasilan')) {
+            $request->merge(['penghasilan' => NominalFormatter::parse($request->input('penghasilan'))]);
+        }
+
         $isDraft = $request->input('action') === 'draft';
 
         $rules = [
@@ -247,7 +360,7 @@ class RumahController extends Controller
             'jumlah_anggota'        => 'nullable|integer|min:1',
             'luas_rumah'            => 'nullable|numeric|min:0',
             'pekerjaan'             => 'nullable|string|max:100',
-            'penghasilan'           => 'nullable|integer|min:0',
+            'penghasilan'           => 'nullable|numeric|min:0',
             'status_kepemilikan'    => 'nullable|in:milik_sendiri,sewa,menumpang,lainnya',
             'alamat'                => $isDraft ? 'nullable|string' : 'required|string',
             'wilayah_id'            => $isDraft ? 'nullable' : 'required_without:kelurahan_id|nullable|exists:wilayah,id',
@@ -255,7 +368,11 @@ class RumahController extends Controller
             'rw_text'               => 'nullable|string|max:10',
             'rt_text'               => 'nullable|string|max:10',
             // FIX: surveyor_id wajib diisi oleh Admin
-            'surveyor_id'           => 'required|exists:users,id',
+            'surveyor_id'               => 'required|exists:users,id',
+            'jadwal_progres_mulai'      => 'nullable|date',
+            'jadwal_progres_selesai'    => 'nullable|date|after_or_equal:jadwal_progres_mulai',
+            'target_progres_persentase' => 'nullable|integer|between:0,100',
+            'target_progres_tahap'      => 'nullable|string|max:100',
         ];
 
         $validated = $request->validate($rules, [
@@ -276,6 +393,18 @@ class RumahController extends Controller
             $validated['wilayah_id'] = (int) $request->input('kelurahan_id');
         }
         unset($validated['kelurahan_id'], $validated['rw_text'], $validated['rt_text']);
+
+        // SCRUM-175: Validasi surveyor aktif dan bertugas pada wilayah lokasi rumah
+        $targetWilayah = !empty($validated['wilayah_id'])
+            ? Wilayah::with('parent.parent.parent')->find($validated['wilayah_id'])
+            : null;
+        $selectedSurveyor = User::with(['role', 'wilayah.parent.parent.parent'])->find($validated['surveyor_id']);
+
+        if (!$this->isSurveyorValidForWilayah($selectedSurveyor, $targetWilayah)) {
+            throw ValidationException::withMessages([
+                'surveyor_id' => 'Surveyor yang dipilih harus berstatus aktif dan bertugas pada wilayah Kabupaten/Kota lokasi rumah tersebut.',
+            ]);
+        }
 
         $nikEncryptor = app(NikEncryptor::class);
         if (!empty($validated['nik'])) {
@@ -368,24 +497,34 @@ class RumahController extends Controller
             ->orderBy('nama')
             ->get(['id', 'kode', 'nama']);
 
-        $surveyorList = User::whereHas('role', function ($q) {
-            $q->where('kode', 'surveyor');
-        })->where('is_aktif', true)->orderBy('nama')->get();
-
-        $nikEncryptor = app(NikEncryptor::class);
-        $nikPlain = $rumah->nik_enc ? $nikEncryptor->decryptNik($rumah->nik_enc) : '';
-        $noKkPlain = $rumah->no_kk_enc ? $nikEncryptor->decryptNoKk($rumah->no_kk_enc) : '';
-
         // Preload parent chain untuk re-select cascading dropdown saat edit
         $selectedWilayah = $rumah->wilayah_id
             ? Wilayah::with(['parent.parent.parent'])->find($rumah->wilayah_id)
             : null;
+
+        $surveyorList = $selectedWilayah
+            ? $this->getActiveSurveyorsForWilayah($selectedWilayah)
+            : User::with(['role', 'wilayah.parent.parent.parent'])
+                ->whereHas('role', fn ($q) => $q->where('kode', 'surveyor'))
+                ->where('is_aktif', true)
+                ->orderBy('nama')
+                ->get()
+                ->unique('id')
+                ->values();
+
+        $nikEncryptor = app(NikEncryptor::class);
+        $nikPlain = $rumah->nik_enc ? $nikEncryptor->decryptNik($rumah->nik_enc) : '';
+        $noKkPlain = $rumah->no_kk_enc ? $nikEncryptor->decryptNoKk($rumah->no_kk_enc) : '';
 
         return view('rumah.edit', compact('rumah', 'kabupatenList', 'kecamatanDirect', 'surveyorList', 'nikPlain', 'noKkPlain', 'selectedWilayah'));
     }
 
     public function update(Request $request, RumahWarga $rumah)
     {
+        if ($request->has('penghasilan')) {
+            $request->merge(['penghasilan' => NominalFormatter::parse($request->input('penghasilan'))]);
+        }
+
         $isDraft = $request->input('action') === 'draft';
 
         $rules = [
@@ -395,14 +534,18 @@ class RumahController extends Controller
             'jumlah_anggota'        => 'nullable|integer|min:1',
             'luas_rumah'            => 'nullable|numeric|min:0',
             'pekerjaan'             => 'nullable|string|max:100',
-            'penghasilan'           => 'nullable|integer|min:0',
+            'penghasilan'           => 'nullable|numeric|min:0',
             'status_kepemilikan'    => 'nullable|in:milik_sendiri,sewa,menumpang,lainnya',
             'alamat'                => $isDraft ? 'nullable|string' : 'required|string',
             'wilayah_id'            => $isDraft ? 'nullable' : 'required_without:kelurahan_id|nullable|exists:wilayah,id',
             'kelurahan_id'          => 'nullable|exists:wilayah,id',
             'rw_text'               => 'nullable|string|max:10',
             'rt_text'               => 'nullable|string|max:10',
-            'surveyor_id'           => 'required|exists:users,id',
+            'surveyor_id'               => 'required|exists:users,id',
+            'jadwal_progres_mulai'      => 'nullable|date',
+            'jadwal_progres_selesai'    => 'nullable|date|after_or_equal:jadwal_progres_mulai',
+            'target_progres_persentase' => 'nullable|integer|between:0,100',
+            'target_progres_tahap'      => 'nullable|string|max:100',
         ];
 
         $validated = $request->validate($rules);
@@ -419,6 +562,18 @@ class RumahController extends Controller
             $validated['wilayah_id'] = (int) $request->input('kelurahan_id');
         }
         unset($validated['kelurahan_id'], $validated['rw_text'], $validated['rt_text']);
+
+        // SCRUM-175: Validasi surveyor aktif dan bertugas pada wilayah lokasi rumah
+        $targetWilayah = !empty($validated['wilayah_id'])
+            ? Wilayah::with('parent.parent.parent')->find($validated['wilayah_id'])
+            : null;
+        $selectedSurveyor = User::with(['role', 'wilayah.parent.parent.parent'])->find($validated['surveyor_id']);
+
+        if (!$this->isSurveyorValidForWilayah($selectedSurveyor, $targetWilayah)) {
+            throw ValidationException::withMessages([
+                'surveyor_id' => 'Surveyor yang dipilih harus berstatus aktif dan bertugas pada wilayah Kabupaten/Kota lokasi rumah tersebut.',
+            ]);
+        }
 
         $nikEncryptor = app(NikEncryptor::class);
         if (!empty($validated['nik'])) {

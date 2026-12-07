@@ -212,11 +212,14 @@ class BantuanController extends Controller
             );
         }
 
+        $user = $request->user();
+        $showFullNik = (bool) $user?->isPimpinan();
+
         $headings = [
             'No',
             'Kode Registrasi',
             'Nama Kepala Keluarga',
-            'NIK (Tersamar)',
+            $showFullNik ? 'NIK' : 'NIK (Tersamar)',
             'Wilayah',
             'Jenis Bantuan',
             'Sumber Program',
@@ -233,7 +236,7 @@ class BantuanController extends Controller
                 $idx + 1,
                 $rm?->kode_registrasi ?? '-',
                 $rm?->nama_kepala_keluarga ?? '-',
-                $rm && $rm->nik_enc ? $rm->nikTersamar() : '-',
+                $rm && $rm->nik_enc ? $rm->nikUntukTampilanLaporan($user) : '-',
                 $rm ? $rm->wilayahSingkat() : '-',
                 $b->jenis_bantuan,
                 $b->sumber_program ?: 'APBD',

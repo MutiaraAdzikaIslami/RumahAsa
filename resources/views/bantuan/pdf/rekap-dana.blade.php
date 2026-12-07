@@ -46,9 +46,9 @@
             @forelse ($rekapSumber as $sumber => $data)
                 <tr>
                     <td><strong>{{ $sumber }}</strong></td>
-                    <td>Rp {{ number_format($data['nominal'], 0, ',', '.') }}</td>
+                    <td>{{ \App\Support\NominalFormatter::format($data['nominal'], true) }}</td>
                     <td>{{ $data['jumlah'] }} rumah</td>
-                    <td>Rp {{ number_format($data['rata_rata'], 0, ',', '.') }}</td>
+                    <td>{{ \App\Support\NominalFormatter::format($data['rata_rata'], true) }}</td>
                 </tr>
             @empty
                 <tr>
@@ -57,13 +57,14 @@
             @endforelse
             <tr class="total-row">
                 <td>Total Keseluruhan</td>
-                <td>Rp {{ number_format($totalNominal, 0, ',', '.') }}</td>
+                <td>{{ \App\Support\NominalFormatter::format($totalNominal, true) }}</td>
                 <td>{{ $totalPenerima }} rumah</td>
-                <td>Rp {{ $totalPenerima > 0 ? number_format($totalNominal / $totalPenerima, 0, ',', '.') : 0 }}</td>
+                <td>{{ $totalPenerima > 0 ? \App\Support\NominalFormatter::format($totalNominal / $totalPenerima, true) : 'Rp 0' }}</td>
             </tr>
         </tbody>
     </table>
 
+    @php $showFullNik = (bool) auth()->user()?->isPimpinan(); @endphp
     <h3>2. Daftar Rumah Penerima Dana</h3>
     <table>
         <thead>
@@ -71,7 +72,7 @@
                 <th>No</th>
                 <th>Kode</th>
                 <th>Nama Kepala Keluarga</th>
-                <th>NIK (Tersamar)</th>
+                <th>{{ $showFullNik ? 'NIK' : 'NIK (Tersamar)' }}</th>
                 <th>Wilayah</th>
                 <th>Jenis Bantuan</th>
                 <th>Sumber</th>
@@ -87,12 +88,12 @@
                     <td>{{ $idx + 1 }}</td>
                     <td>{{ $rm?->kode_registrasi ?? '-' }}</td>
                     <td><strong>{{ $rm?->nama_kepala_keluarga ?? '-' }}</strong></td>
-                    <td>{{ $rm && $rm->nik_enc ? $rm->nikTersamar() : '-' }}</td>
+                    <td>{{ $rm && $rm->nik_enc ? $rm->nikUntukTampilanLaporan(auth()->user()) : '-' }}</td>
                     <td>{{ $rm ? $rm->wilayahSingkat() : '-' }}</td>
                     <td>{{ $b->jenis_bantuan }}</td>
                     <td>{{ $b->sumber_program ?: 'APBD' }}</td>
                     <td>{{ $rm?->status ?? '-' }}</td>
-                    <td>Rp {{ number_format($b->nominal, 0, ',', '.') }}</td>
+                    <td>{{ \App\Support\NominalFormatter::format($b->nominal, true) }}</td>
                     <td>{{ $b->tanggal_bantuan ? \Carbon\Carbon::parse($b->tanggal_bantuan)->format('d M Y') : '-' }}</td>
                 </tr>
             @empty
@@ -104,7 +105,11 @@
     </table>
 
     <div class="footer">
-        Dokumen resmi RumahAsa &middot; Sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP), NIK warga ditampilkan dalam format tersamar dan aktivitas ekspor ini tercatat di dalam Audit Log sistem.
+        @if ($showFullNik)
+            Dokumen resmi RumahAsa &middot; NIK ditampilkan penuh sesuai hak akses role Pimpinan dan aktivitas ekspor ini tercatat di dalam Audit Log sistem.
+        @else
+            Dokumen resmi RumahAsa &middot; Sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP), NIK warga ditampilkan dalam format tersamar dan aktivitas ekspor ini tercatat di dalam Audit Log sistem.
+        @endif
     </div>
 </body>
 </html>

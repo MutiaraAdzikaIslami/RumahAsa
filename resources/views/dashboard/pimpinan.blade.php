@@ -16,7 +16,7 @@
     <div class="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center gap-3">
         <i data-lucide="info" class="w-4 h-4 text-slate-500 flex-shrink-0"></i>
         <div class="text-xs text-slate-600">
-            <span class="font-semibold text-slate-800">Data bersifat hanya-baca.</span> NIK ditampilkan tersamar.
+            <span class="font-semibold text-slate-800">Data bersifat hanya-baca.</span> Pimpinan memiliki akses melihat NIK penerima bantuan pada halaman laporan &amp; rekap dana.
         </div>
     </div>
 
@@ -28,7 +28,7 @@
                 <i data-lucide="wallet" class="w-5 h-5"></i>
             </div>
             <div class="text-xs font-medium text-slate-500">Total Dana Tersalur</div>
-            <div class="text-2xl font-bold text-slate-900 mt-1">Rp{{ number_format($totalDana, 0, ',', '.') }}</div>
+            <div class="text-2xl font-bold text-slate-900 mt-1">{{ \App\Support\NominalFormatter::format($totalDana, true, 'Rp') }}</div>
             <div class="text-[11px] text-slate-400 mt-1">Triwulan 2 - 2026</div>
         </div>
 
@@ -48,7 +48,7 @@
                 <i data-lucide="bar-chart-2" class="w-5 h-5"></i>
             </div>
             <div class="text-xs font-medium text-slate-500">Rata-rata per Rumah</div>
-            <div class="text-2xl font-bold text-slate-900 mt-1">Rp{{ number_format($rataRata, 0, ',', '.') }}</div>
+            <div class="text-2xl font-bold text-slate-900 mt-1">{{ \App\Support\NominalFormatter::format($rataRata, true, 'Rp') }}</div>
             <div class="text-[11px] text-slate-400 mt-1">Triwulan 2 - 2026</div>
         </div>
     </div>
@@ -61,7 +61,7 @@
                 <p class="text-xs text-slate-500">Proporsi penyaluran Triwulan 2 tahun 2026</p>
             </div>
             <span class="px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                Total Rp{{ number_format($totalDana, 0, ',', '.') }}
+                Total {{ \App\Support\NominalFormatter::format($totalDana, true, 'Rp') }}
             </span>
         </div>
 
@@ -70,7 +70,7 @@
             <div>
                 <div class="flex justify-between items-center text-xs mb-1.5 font-semibold">
                     <span class="text-slate-700">APBN <span class="text-slate-400 font-normal">({{ $countApbn }} rumah)</span></span>
-                    <span class="text-slate-900 font-bold">Rp{{ number_format($danaApbn, 0, ',', '.') }}</span>
+                    <span class="text-slate-900 font-bold">{{ \App\Support\NominalFormatter::format($danaApbn, true, 'Rp') }}</span>
                 </div>
                 <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
                     <div class="bg-[#1D4034] h-2.5 rounded-full" style="width: {{ $totalDana > 0 ? round(($danaApbn / $totalDana) * 100) : 0 }}%"></div>
@@ -81,7 +81,7 @@
             <div>
                 <div class="flex justify-between items-center text-xs mb-1.5 font-semibold">
                     <span class="text-slate-700">APBD <span class="text-slate-400 font-normal">({{ $countApbd }} rumah)</span></span>
-                    <span class="text-slate-900 font-bold">Rp{{ number_format($danaApbd, 0, ',', '.') }}</span>
+                    <span class="text-slate-900 font-bold">{{ \App\Support\NominalFormatter::format($danaApbd, true, 'Rp') }}</span>
                 </div>
                 <div class="w-full bg-slate-100 rounded-full h-2.5 overflow-hidden">
                     <div class="bg-[#9A5B32] h-2.5 rounded-full" style="width: {{ $totalDana > 0 ? round(($danaApbd / $totalDana) * 100) : 0 }}%"></div>
@@ -142,7 +142,7 @@
                                     </span>
                                 </td>
                                 <td class="py-3.5 pr-2 font-bold text-slate-900">
-                                    Rp{{ number_format($salur->nominal ?: 10000000, 0, ',', '.') }}
+                                    {{ \App\Support\NominalFormatter::format($salur->nominal ?: 10000000, true, 'Rp') }}
                                 </td>
                                 <td class="py-3.5 text-right text-slate-400">
                                     {{ $salur->tanggal_bantuan ? $salur->tanggal_bantuan->format('d M Y') : '-' }}

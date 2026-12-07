@@ -407,7 +407,7 @@
                         </div>
                         <div class="pb-3 border-b border-slate-100">
                             <span class="text-slate-400 block mb-0.5">Nominal Bantuan</span>
-                            <span class="font-extrabold text-slate-900">Rp{{ number_format((float) $bantuan->nominal, 0, ',', '.') }}</span>
+                            <span class="font-extrabold text-slate-900">{{ \App\Support\NominalFormatter::format($bantuan->nominal, true, 'Rp') }}</span>
                         </div>
                         <div class="pb-3 border-b border-slate-100">
                             <span class="text-slate-400 block mb-0.5">Sumber Program</span>

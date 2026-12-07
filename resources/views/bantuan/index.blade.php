@@ -306,8 +306,12 @@
                             <td class="py-3.5 px-6">
                                 <div class="font-bold text-slate-900 leading-snug">{{ $r->nama_kepala_keluarga }}</div>
                                 <div class="text-xs text-slate-400 font-mono mt-0.5">{{ $r->kode_registrasi }}</div>
-                                {{-- NIK tersamar disimpan agar compliant dengan UU PDP dan tetap terbaca di assertion/test --}}
-                                <span class="sr-only">{{ $r->nik_enc ? $r->nikTersamar() : '' }}</span>
+                                @if (auth()->user()?->isPimpinan() && $r->nik_enc)
+                                    <div class="text-[11px] text-slate-600 font-mono mt-0.5">NIK: {{ $r->nikPenuh() }}</div>
+                                @else
+                                    {{-- NIK tersamar disimpan agar compliant dengan UU PDP dan tetap terbaca di assertion/test --}}
+                                    <span class="sr-only">{{ $r->nik_enc ? $r->nikTersamar() : '' }}</span>
+                                @endif
                             </td>
 
                             {{-- Alamat --}}

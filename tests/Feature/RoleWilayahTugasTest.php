@@ -498,7 +498,82 @@ class RoleWilayahTugasTest extends TestCase
         $response->assertJsonStructure([
             'roles' => ['*' => ['id', 'kode', 'nama']],
             'wilayah_tree',
-            'rules' => ['roles_wajib_wilayah', 'roles_lihat_semua_wilayah'],
+            'kabupaten_list',
+            'rules' => ['roles_wajib_wilayah', 'roles_lihat_semua_wilayah', 'surveyor_wilayah_tingkat'],
         ]);
+    }
+
+    public function test_surveyor_wajib_tingkat_kabupaten_kota_saat_master_kabupaten_tersedia(): void
+    {
+        $surveyorRole = Role::where('kode', 'surveyor')->first();
+
+        $prov = Wilayah::create([
+            'kode'    => '35',
+            'nama'    => 'Jawa Timur',
+            'tingkat' => Wilayah::TINGKAT_PROVINSI,
+        ]);
+        $prov->update(['path' => '/' . $prov->id]);
+
+        $kab = Wilayah::create([
+            'kode'      => '3578',
+            'nama'      => 'Kota Surabaya',
+            'tingkat'   => Wilayah::TINGKAT_KABUPATEN_KOTA,
+            'parent_id' => $prov->id,
+        ]);
+        $kab->update(['path' => $prov->path . '/' . $kab->id]);
+
+        $kec = Wilayah::create([
+            'kode'      => '357801',
+            'nama'      => 'Rungkut',
+            'tingkat'   => Wilayah::TINGKAT_KECAMATAN,
+            'parent_id' => $kab->id,
+        ]);
+        $kec->update(['path' => $kab->path . '/' . $kec->id]);
+
+        $kel = Wilayah::create([
+            'kode'      => '3578011001',
+            'nama'      => 'Kedung Baruk',
+            'tingkat'   => Wilayah::TINGKAT_KELURAHAN,
+            'parent_id' => $kec->id,
+        ]);
+        $kel->update(['path' => $kec->path . '/' . $kel->id]);
+
+        // Ditolak jika tingkat kecamatan
+        $resKec = $this->actingAs($this->admin)->postJson('/users', [
+            'nama'       => 'Surveyor Kecamatan',
+            'username'   => 'surveyor_kec_ditolak',
+            'email'      => 'surveyor_kec@example.com',
+            'role_id'    => $surveyorRole->id,
+            'wilayah_id' => $kec->id,
+        ]);
+        $resKec->assertStatus(422);
+        $resKec->assertJsonValidationErrors(['wilayah_id']);
+
+        // Berhasil jika tingkat kabupaten/kota
+        $resKab = $this->actingAs($this->admin)->postJson('/users', [
+            'nama'       => 'Surveyor Surabaya',
+            'username'   => 'surveyor_surabaya',
+            'email'      => 'surveyor_sby@example.com',
+            'role_id'    => $surveyorRole->id,
+            'wilayah_id' => $kab->id,
+        ]);
+        $resKab->assertStatus(201);
+
+        $surveyor = User::where('username', 'surveyor_surabaya')->firstOrFail();
+        $rumahKel = $this->makeRumah($kel, $surveyor);
+
+        // Surveyor tingkat kabupaten berhak mengakses rumah di kelurahan turunannya
+        $this->assertTrue($surveyor->can('view', $rumahKel));
+        $this->assertEquals($kab->id, $kel->resolveKabupaten()?->id);
+
+        // Update ke kelurahan juga ditolak
+        $resUpdate = $this->actingAs($this->admin)->putJson("/users/{$surveyor->id}", [
+            'nama'       => $surveyor->nama,
+            'username'   => $surveyor->username,
+            'role_id'    => $surveyorRole->id,
+            'wilayah_id' => $kel->id,
+        ]);
+        $resUpdate->assertStatus(422);
+        $resUpdate->assertJsonValidationErrors(['wilayah_id']);
     }
 }

@@ -44,14 +44,31 @@ class BantuanIndexTest extends TestCase
         $this->get('/bantuan')->assertRedirect('/login');
     }
 
-    public function test_nik_ditampilkan_tersamar(): void
+    public function test_nik_ditampilkan_tersamar_untuk_non_pimpinan_dan_penuh_untuk_pimpinan(): void
     {
-        $this->buatRumah('Penerima Bantuan', 'Budi Penerima');
+        $rumah = $this->buatRumah('Penerima Bantuan', 'Budi Penerima');
 
-        $this->actingAs($this->buatUser('pimpinan'))
+        // Verifikator & Admin tetap melihat NIK tersamar pada daftar penerima (tidak berubah)
+        $this->actingAs($this->buatUser('verifikator'))
             ->get('/bantuan')
+            ->assertOk()
             ->assertSee('357801******0001')
             ->assertDontSee('3578010101900001');
+
+        // Pimpinan diizinkan melihat NIK penuh (SCRUM-194)
+        $pimpinan = $this->buatUser('pimpinan');
+        $this->assertTrue($pimpinan->can('lihatNikPenuh', \App\Models\RumahWarga::class));
+        $this->assertFalse($this->buatUser('surveyor')->can('lihatNikPenuh', \App\Models\RumahWarga::class));
+
+        $this->actingAs($pimpinan)
+            ->get('/bantuan')
+            ->assertOk()
+            ->assertSee('3578010101900001');
+
+        $this->actingAs($pimpinan)
+            ->get(route('bantuan.penerima.show', $rumah))
+            ->assertOk()
+            ->assertSee('3578010101900001');
     }
 
     public function test_pencarian_menyaring_nama(): void
@@ -212,20 +229,28 @@ class BantuanIndexTest extends TestCase
             ->assertDontSee('Warga Batas Akhir Maret');
     }
 
-    public function test_pimpinan_melihat_tabel_penerima_dana_nik_tersamar_tanpa_tautan_detail_rumah(): void
+    public function test_pimpinan_melihat_tabel_penerima_dana_dengan_nik_penuh_tanpa_tautan_detail_rumah(): void
     {
         $rumah = $this->buatRumah('Dalam Renovasi', 'Siti Penerima Pimpinan');
         $this->buatBantuan($rumah, '2026-05-15');
         $pimpinan = $this->buatUser('pimpinan');
 
-        $response = $this->actingAs($pimpinan)
+        $this->actingAs($pimpinan)
             ->get('/bantuan/rekap-dana?tahun=2026&triwulan=2')
             ->assertOk()
             ->assertSee($rumah->kode_registrasi)
             ->assertSee('Siti Penerima Pimpinan')
-            ->assertSee($rumah->nikTersamar())
+            ->assertSee($rumah->nikPenuh())
+            ->assertDontSee($rumah->nikTersamar())
             ->assertDontSee('href="' . route('bantuan.show', $rumah) . '"', false)
             ->assertDontSee('href="' . route('rumah.show', $rumah) . '"', false);
+
+        // Role lain (Verifikator) pada rekap dana tetap tersamar
+        $this->actingAs($this->buatUser('verifikator'))
+            ->get('/bantuan/rekap-dana?tahun=2026&triwulan=2')
+            ->assertOk()
+            ->assertSee($rumah->nikTersamar())
+            ->assertDontSee($rumah->nikPenuh());
 
         // Pimpinan tidak dapat membuka halaman detail rumah secara langsung (FR-29 / SCRUM-155)
         $this->actingAs($pimpinan)
@@ -235,5 +260,14 @@ class BantuanIndexTest extends TestCase
         $this->actingAs($pimpinan)
             ->get(route('rumah.index'))
             ->assertForbidden();
+
+        // Ekspor PDF & Excel rekap dana oleh Pimpinan berhasil
+        $this->actingAs($pimpinan)
+            ->get('/bantuan/rekap-dana/ekspor?format=pdf&tahun=2026&triwulan=2')
+            ->assertOk();
+
+        $this->actingAs($pimpinan)
+            ->get('/bantuan/rekap-dana/ekspor?format=excel&tahun=2026&triwulan=2')
+            ->assertOk();
     }
 }

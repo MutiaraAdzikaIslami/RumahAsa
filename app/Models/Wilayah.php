@@ -157,14 +157,24 @@ class Wilayah extends Model
     }
 
     /**
-     * Format wilayah tugas untuk kartu sidebar kiri (contoh: "Kabupaten Sumenep" atau "Kec. Gayam, Kab. Sumenep").
+     * Mengambil wilayah tingkat Kabupaten/Kota dari hierarki node ini (jika ada).
+     */
+    public function resolveKabupaten(): ?self
+    {
+        if ($this->tingkat === self::TINGKAT_KABUPATEN_KOTA) {
+            return $this;
+        }
+
+        $h = $this->hierarki();
+        return $h[self::TINGKAT_KABUPATEN_KOTA] ?? null;
+    }
+
+    /**
+     * Format wilayah tugas untuk kartu sidebar kiri (contoh: "Kabupaten Sumenep").
      */
     public function namaWilayahTugasSidebar(): string
     {
         $h = $this->hierarki();
-        if (isset($h['kecamatan'], $h['kabupaten'])) {
-            return 'Kec. ' . ucwords(strtolower($h['kecamatan']->nama)) . ', ' . ucwords(strtolower($h['kabupaten']->nama));
-        }
         if (isset($h['kabupaten'])) {
             return ucwords(strtolower($h['kabupaten']->nama));
         }

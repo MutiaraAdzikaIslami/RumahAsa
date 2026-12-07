@@ -16,9 +16,13 @@ class ProgresRenovasi extends Model
     protected $fillable = [
         'penerima_bantuan_id', 'tahap_pekerjaan',
         'persentase', 'tanggal_progres', 'catatan',
+        'is_di_luar_jadwal', 'keterangan_anomali',
     ];
 
-    protected $casts = ['persentase' => 'integer'];
+    protected $casts = [
+        'persentase'        => 'integer',
+        'is_di_luar_jadwal' => 'boolean',
+    ];
 
     public function penerima(): BelongsTo
     {

@@ -16,13 +16,14 @@ class AuditLog extends Model
 
     protected $fillable = [
         'user_id', 'aksi', 'entitas', 'entitas_id',
-        'data_lama', 'data_baru',
+        'data_lama', 'data_baru', 'is_anomali',
         'ip_address', 'user_agent',
     ];
 
     protected $casts = [
-        'data_lama' => 'array',
-        'data_baru' => 'array',
+        'data_lama'  => 'array',
+        'data_baru'  => 'array',
+        'is_anomali' => 'boolean',
     ];
 
     public $timestamps = false; // hanya created_at
@@ -42,6 +43,7 @@ class AuditLog extends Model
         'USER_ACTIVATE'             => 'USER_ACTIVATE',
         'USER_DELETE'               => 'USER_DELETE',
         'USER_RESTORE'              => 'USER_RESTORE',
+        'SURVEYOR_TURNOVER'         => 'SURVEYOR_TURNOVER',
         // Wilayah
         'WILAYAH_CREATE'            => 'WILAYAH_CREATE',
         'WILAYAH_UPDATE'             => 'WILAYAH_UPDATE',

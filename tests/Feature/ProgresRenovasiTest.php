@@ -152,4 +152,68 @@ class ProgresRenovasiTest extends TestCase
             ->get("/bantuan/{$rumah->id}/progres")
             ->assertNotFound();
     }
+
+    public function test_progres_di_luar_jadwal_tercatat_anomali_dan_muncul_di_audit_log_admin(): void
+    {
+        $rumah = $this->buatRumah('Dalam Renovasi');
+        $rumah->update([
+            'jadwal_progres_mulai'      => '2026-10-05',
+            'jadwal_progres_selesai'    => '2026-10-15',
+            'target_progres_persentase' => 100,
+            'target_progres_tahap'      => 'Finishing',
+        ]);
+        $this->buatBantuan($rumah);
+
+        $surveyor = $this->buatUser('surveyor');
+        $admin    = $this->buatUser('admin');
+
+        // 1. Progres sesuai jadwal -> bukan anomali
+        $this->actingAs($surveyor)
+            ->post("/bantuan/{$rumah->id}/progres", $this->dataProgres(30, '2026-10-10'))
+            ->assertRedirect(route('bantuan.progres.index', $rumah));
+
+        $progresNormal = \App\Models\ProgresRenovasi::where('persentase', 30)->firstOrFail();
+        $this->assertFalse($progresNormal->is_di_luar_jadwal);
+        $this->assertDatabaseHas('audit_log', [
+            'aksi'       => 'PROGRES_CREATE',
+            'entitas_id' => $progresNormal->id,
+            'is_anomali' => false,
+        ]);
+
+        // 2. Progres di luar jadwal (melewati tanggal selesai estimasi) -> tercatat sebagai anomali
+        $this->actingAs($surveyor)
+            ->post("/bantuan/{$rumah->id}/progres", $this->dataProgres(60, '2026-10-25'))
+            ->assertRedirect(route('bantuan.progres.index', $rumah))
+            ->assertSessionHas('warning');
+
+        $progresAnomali = \App\Models\ProgresRenovasi::where('persentase', 60)->firstOrFail();
+        $this->assertTrue($progresAnomali->is_di_luar_jadwal);
+        $this->assertNotNull($progresAnomali->keterangan_anomali);
+
+        $this->assertDatabaseHas('audit_log', [
+            'aksi'       => 'PROGRES_CREATE',
+            'entitas_id' => $progresAnomali->id,
+            'is_anomali' => true,
+        ]);
+
+        // 3. Halaman progres menampilkan badge Di luar jadwal
+        $this->actingAs($admin)
+            ->get(route('bantuan.progres.index', $rumah))
+            ->assertOk()
+            ->assertSee('Di luar jadwal');
+
+        // 4. Filter Audit Log Admin ?anomali=1 hanya mengembalikan log anomali
+        $auditRes = $this->actingAs($admin)->getJson('/audit?anomali=1');
+        $auditRes->assertOk()
+            ->assertJsonPath('anomali_total', 1)
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.is_anomali', true)
+            ->assertJsonPath('data.0.entitas_id', $progresAnomali->id);
+
+        // 5. Dashboard Admin menampilkan peringatan aktivitas anomali
+        $this->actingAs($admin)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Peringatan Aktivitas Anomali');
+    }
 }

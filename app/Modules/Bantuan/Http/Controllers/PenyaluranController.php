@@ -7,6 +7,7 @@ use App\Models\PenerimaBantuan;
 use App\Models\RumahWarga;
 use App\Modules\Core\Services\AuditLogger;
 use App\Modules\Workflow\Services\StatusWorkflow;
+use App\Support\NominalFormatter;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
@@ -36,6 +37,10 @@ class PenyaluranController extends Controller
     {
         if ($tolak = $this->tolakJikaTidakBisa($rumah)) {
             return $tolak;
+        }
+
+        if ($request->has('nominal')) {
+            $request->merge(['nominal' => NominalFormatter::parse($request->input('nominal'))]);
         }
 
         $data = $request->validate([

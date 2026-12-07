@@ -95,63 +95,32 @@
                 </div>
             </div>
 
-            {{-- ===== Section: Wilayah Tugas (cascading) ===== --}}
+            {{-- ===== Section: Wilayah Tugas (Level Kabupaten/Kota — SCRUM-178) ===== --}}
             <div class="border-t border-forest-100 pt-5" id="section-wilayah">
-                <div class="flex items-center justify-between">
-                    <h3 class="text-xs font-semibold uppercase tracking-wider text-gold-600">Wilayah Tugas</h3>
+                <div class="flex items-center justify-between gap-2">
+                    <h3 class="text-xs font-semibold uppercase tracking-wider text-gold-600">Wilayah Tugas (Kabupaten/Kota)</h3>
                     <span id="wilayah-badge" class="rounded-full bg-forest-50 px-2.5 py-0.5 text-[11px] font-medium text-forest-700">Pilih role Surveyor untuk mengaktifkan</span>
                 </div>
-                <p class="mt-1 text-xs text-forest-500">Wajib diisi khusus untuk role <strong>Surveyor</strong>. Role Admin, Verifikator, dan Pimpinan memiliki akses semua wilayah.</p>
+                <p class="mt-1 text-xs text-forest-500">
+                    Wajib diisi khusus untuk role <strong>Surveyor</strong> pada cakupan <strong>Kabupaten/Kota</strong> (mencakup seluruh Kecamatan, Kelurahan/Desa, RW, dan RT di dalamnya). Role Admin, Verifikator, dan Pimpinan memiliki akses semua wilayah.
+                </p>
 
-                <div class="mt-3 grid gap-4 sm:grid-cols-3">
-                    {{-- Kabupaten/Kota --}}
+                <div class="mt-3 grid gap-3 sm:grid-cols-2">
                     <div>
-                        <label for="kabupaten_id" class="block text-sm font-semibold text-forest-900">Kabupaten/Kota</label>
-                        <select id="kabupaten_id" name="kabupaten_id"
+                        <label for="kabupaten_search" class="block text-sm font-semibold text-forest-900">Cari Kabupaten/Kota</label>
+                        <input id="kabupaten_search" type="text" placeholder="Ketik nama kabupaten/kota (mis. Surabaya, Sumenep)..."
+                               class="mt-1.5 block w-full rounded-xl border border-forest-100 bg-white px-3.5 py-2.5 text-sm text-forest-900 placeholder-forest-400 focus:border-forest-500 focus:outline-none focus:ring-2 focus:ring-forest-500/20">
+                    </div>
+
+                    <div>
+                        <label for="wilayah_id" class="block text-sm font-semibold text-forest-900">Kabupaten/Kota Penugasan <span class="text-red-500">*</span></label>
+                        <select id="wilayah_id" name="wilayah_id"
                                 class="mt-1.5 block w-full rounded-xl border border-forest-100 bg-white px-3.5 py-2.5 text-sm text-forest-900 focus:border-forest-500 focus:outline-none focus:ring-2 focus:ring-forest-500/20">
                             <option value="">Pilih kabupaten/kota</option>
                             @foreach ($kabupatenList as $kab)
-                                <option value="{{ $kab->id }}" @selected(old('kabupaten_id') == $kab->id)>{{ $kab->nama }}</option>
+                                <option value="{{ $kab->id }}" @selected(($selectedKabupatenId ?? old('wilayah_id')) == $kab->id)>{{ $kab->nama }}</option>
                             @endforeach
                         </select>
-                    </div>
-
-                    {{-- Kecamatan --}}
-                    <div>
-                        <label for="kecamatan_id" class="block text-sm font-semibold text-forest-900">Kecamatan</label>
-                        <select id="kecamatan_id" name="kecamatan_id" disabled
-                                class="mt-1.5 block w-full rounded-xl border border-forest-100 bg-forest-50 px-3.5 py-2.5 text-sm text-forest-400 focus:border-forest-500 focus:outline-none">
-                            <option value="">Pilih kecamatan</option>
-                        </select>
-                    </div>
-
-                    {{-- Kelurahan --}}
-                    <div>
-                        <label for="wilayah_id" class="block text-sm font-semibold text-forest-900">Kelurahan/Desa</label>
-                        <select id="wilayah_id" name="wilayah_id" disabled
-                                class="mt-1.5 block w-full rounded-xl border border-forest-100 bg-forest-50 px-3.5 py-2.5 text-sm text-forest-400 focus:border-forest-500 focus:outline-none">
-                            <option value="">Pilih kelurahan</option>
-                        </select>
-                    </div>
-
-                    {{-- RT text input --}}
-                    <div>
-                        <label for="rt_text" class="block text-sm font-semibold text-forest-900">RT</label>
-                        <input id="rt_text" name="rt_text" type="text" maxlength="10"
-                               value="{{ old('rt_text') }}"
-                               placeholder="contoh: 01"
-                               class="mt-1.5 block w-full rounded-xl border border-forest-100 bg-white px-3.5 py-2.5 text-sm text-forest-900 placeholder-forest-400 focus:border-forest-500 focus:outline-none focus:ring-2 focus:ring-forest-500/20">
-                        <p class="mt-1 text-xs text-forest-500">Opsional, ketik nomor RT.</p>
-                    </div>
-
-                    {{-- RW text input --}}
-                    <div>
-                        <label for="rw_text" class="block text-sm font-semibold text-forest-900">RW</label>
-                        <input id="rw_text" name="rw_text" type="text" maxlength="10"
-                               value="{{ old('rw_text') }}"
-                               placeholder="contoh: 01"
-                               class="mt-1.5 block w-full rounded-xl border border-forest-100 bg-white px-3.5 py-2.5 text-sm text-forest-900 placeholder-forest-400 focus:border-forest-500 focus:outline-none focus:ring-2 focus:ring-forest-500/20">
-                        <p class="mt-1 text-xs text-forest-500">Opsional, ketik nomor RW.</p>
                     </div>
                 </div>
             </div>
@@ -188,48 +157,15 @@
 <script>
 (function() {
     const roleSelect = document.getElementById('role_id');
-    const kabSelect = document.getElementById('kabupaten_id');
-    const kecSelect = document.getElementById('kecamatan_id');
-    const kelSelect = document.getElementById('wilayah_id');
-    const rtInput = document.getElementById('rt_text');
-    const rwInput = document.getElementById('rw_text');
+    const wilayahSelect = document.getElementById('wilayah_id');
+    const kabSearch = document.getElementById('kabupaten_search');
     const wilayahBadge = document.getElementById('wilayah-badge');
 
-    if (!kabSelect || !kecSelect || !kelSelect) return;
+    if (!wilayahSelect) return;
 
-    async function fetchWilayah(url) {
-        const token = document.querySelector('meta[name="csrf-token"]')?.content;
-        const res = await fetch(url, {
-            credentials: 'same-origin',
-            headers: {
-                'X-CSRF-TOKEN': token || '',
-                'Accept': 'application/json',
-            },
-        });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const rawText = await res.text();
-        return JSON.parse(rawText.replace(/^\uFEFF/, '').trim());
-    }
-
-    function fillOptions(selectEl, items, placeholderText) {
-        selectEl.innerHTML = `<option value="">${placeholderText}</option>`;
-        items.forEach(item => {
-            const opt = document.createElement('option');
-            opt.value = item.id;
-            opt.textContent = item.nama;
-            selectEl.appendChild(opt);
-        });
-        selectEl.disabled = false;
-        selectEl.classList.remove('bg-forest-50', 'text-forest-400', 'cursor-not-allowed');
-        selectEl.classList.add('bg-white', 'text-forest-900');
-    }
-
-    function resetSelect(selectEl, placeholderText) {
-        selectEl.innerHTML = `<option value="">${placeholderText}</option>`;
-        selectEl.disabled = true;
-        selectEl.classList.add('bg-forest-50', 'text-forest-400', 'cursor-not-allowed');
-        selectEl.classList.remove('bg-white', 'text-forest-900');
-    }
+    const allKabOptions = Array.from(wilayahSelect.options)
+        .filter(opt => opt.value !== '')
+        .map(opt => ({ value: opt.value, text: opt.textContent.trim() }));
 
     function syncWilayahByRole() {
         if (!roleSelect) return;
@@ -237,76 +173,55 @@
         const kode = selectedOpt ? (selectedOpt.dataset.kode || '') : '';
         const isSurveyor = kode === 'surveyor';
 
-        kabSelect.disabled = !isSurveyor;
-        if (rtInput) rtInput.disabled = !isSurveyor;
-        if (rwInput) rwInput.disabled = !isSurveyor;
+        wilayahSelect.disabled = !isSurveyor;
+        wilayahSelect.required = isSurveyor;
+        if (kabSearch) kabSearch.disabled = !isSurveyor;
 
         if (!isSurveyor) {
-            kabSelect.value = '';
-            kabSelect.classList.add('bg-forest-50', 'text-forest-400', 'cursor-not-allowed');
-            kabSelect.classList.remove('bg-white', 'text-forest-900');
-            resetSelect(kecSelect, 'Pilih kecamatan');
-            resetSelect(kelSelect, 'Pilih kelurahan');
-            if (rtInput) {
-                rtInput.value = '';
-                rtInput.classList.add('bg-forest-50', 'cursor-not-allowed');
-            }
-            if (rwInput) {
-                rwInput.value = '';
-                rwInput.classList.add('bg-forest-50', 'cursor-not-allowed');
+            wilayahSelect.value = '';
+            wilayahSelect.classList.add('bg-forest-50', 'text-forest-400', 'cursor-not-allowed');
+            wilayahSelect.classList.remove('bg-white', 'text-forest-900');
+            if (kabSearch) {
+                kabSearch.value = '';
+                kabSearch.classList.add('bg-forest-50', 'cursor-not-allowed');
             }
             if (wilayahBadge) {
                 wilayahBadge.textContent = kode ? 'Semua wilayah (Non-Surveyor)' : 'Pilih role Surveyor untuk mengaktifkan';
                 wilayahBadge.className = 'rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600';
             }
         } else {
-            kabSelect.classList.remove('bg-forest-50', 'text-forest-400', 'cursor-not-allowed');
-            kabSelect.classList.add('bg-white', 'text-forest-900');
-            if (rtInput) rtInput.classList.remove('bg-forest-50', 'cursor-not-allowed');
-            if (rwInput) rwInput.classList.remove('bg-forest-50', 'cursor-not-allowed');
+            wilayahSelect.classList.remove('bg-forest-50', 'text-forest-400', 'cursor-not-allowed');
+            wilayahSelect.classList.add('bg-white', 'text-forest-900');
+            if (kabSearch) kabSearch.classList.remove('bg-forest-50', 'cursor-not-allowed');
             if (wilayahBadge) {
-                wilayahBadge.textContent = 'Wajib untuk Surveyor';
+                wilayahBadge.textContent = 'Wajib: Kabupaten/Kota';
                 wilayahBadge.className = 'rounded-full bg-forest-50 px-2.5 py-0.5 text-[11px] font-semibold text-forest-700';
             }
         }
+    }
+
+    if (kabSearch) {
+        kabSearch.addEventListener('input', function() {
+            const q = this.value.trim().toLowerCase();
+            const currentVal = wilayahSelect.value;
+            wilayahSelect.innerHTML = '<option value="">Pilih kabupaten/kota</option>';
+
+            allKabOptions
+                .filter(item => !q || item.text.toLowerCase().includes(q) || String(item.value) === String(currentVal))
+                .forEach(item => {
+                    const opt = document.createElement('option');
+                    opt.value = item.value;
+                    opt.textContent = item.text;
+                    if (String(item.value) === String(currentVal)) opt.selected = true;
+                    wilayahSelect.appendChild(opt);
+                });
+        });
     }
 
     if (roleSelect) {
         roleSelect.addEventListener('change', syncWilayahByRole);
         syncWilayahByRole();
     }
-
-    const allKecamatan = @json($kecamatanList ?? []);
-    const kelurahanUrlTemplate = @json(route('api.wilayah.kelurahan', ['kecamatanId' => 999999999], false));
-
-    kabSelect.addEventListener('change', function() {
-        const kabupatenId = this.value;
-        resetSelect(kecSelect, 'Pilih kecamatan');
-        resetSelect(kelSelect, 'Pilih kelurahan');
-        if (!kabupatenId) return;
-
-        const list = allKecamatan.filter(item => String(item.parent_id) === String(kabupatenId));
-        fillOptions(kecSelect, list, 'Pilih kecamatan');
-    });
-
-    kecSelect.addEventListener('change', async function() {
-        const kecamatanId = this.value;
-        resetSelect(kelSelect, 'Memuat kelurahan...');
-        if (!kecamatanId) {
-            resetSelect(kelSelect, 'Pilih kelurahan');
-            return;
-        }
-
-        try {
-            const url = kelurahanUrlTemplate.replace('999999999', encodeURIComponent(kecamatanId));
-            const data = await fetchWilayah(url);
-            const list = Array.isArray(data) ? data : (data.data || []);
-            fillOptions(kelSelect, list, 'Pilih kelurahan');
-        } catch (e) {
-            console.error('Gagal load kelurahan:', e);
-            resetSelect(kelSelect, `Gagal memuat kelurahan (${e.message})`);
-        }
-    });
 })();
 </script>
 @endpush

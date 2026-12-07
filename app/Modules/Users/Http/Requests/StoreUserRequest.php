@@ -3,6 +3,7 @@
 namespace App\Modules\Users\Http\Requests;
 
 use App\Models\Role;
+use App\Models\Wilayah;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreUserRequest extends FormRequest
@@ -41,6 +42,15 @@ class StoreUserRequest extends FormRequest
             if ($role->kode === 'surveyor') {
                 if (empty($wilayahId)) {
                     $validator->errors()->add('wilayah_id', 'Surveyor wajib memiliki wilayah tugas.');
+                } else {
+                    $wilayah = Wilayah::find($wilayahId);
+                    $hasKabupatenMaster = Wilayah::where('tingkat', Wilayah::TINGKAT_KABUPATEN_KOTA)->exists();
+                    if ($wilayah && $hasKabupatenMaster && $wilayah->tingkat !== Wilayah::TINGKAT_KABUPATEN_KOTA) {
+                        $validator->errors()->add(
+                            'wilayah_id',
+                            'Wilayah tugas Surveyor harus dipilih pada tingkat Kabupaten/Kota.'
+                        );
+                    }
                 }
             } elseif (!empty($wilayahId)) {
                 $validator->errors()->add(

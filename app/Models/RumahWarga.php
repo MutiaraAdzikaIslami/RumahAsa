@@ -27,14 +27,19 @@ class RumahWarga extends Model
         'latitude', 'longitude',
         'wilayah_id', 'surveyor_id',
         'status',
+        'jadwal_progres_mulai', 'jadwal_progres_selesai',
+        'target_progres_persentase', 'target_progres_tahap',
     ];
 
     protected $casts = [
-        'luas_rumah'     => 'decimal:2',
-        'latitude'       => 'decimal:7',
-        'longitude'      => 'decimal:7',
-        'penghasilan'    => 'integer',
-        'jumlah_anggota' => 'integer',
+        'luas_rumah'                => 'decimal:2',
+        'latitude'                  => 'decimal:7',
+        'longitude'                 => 'decimal:7',
+        'penghasilan'               => 'decimal:2',
+        'jumlah_anggota'            => 'integer',
+        'jadwal_progres_mulai'      => 'date',
+        'jadwal_progres_selesai'    => 'date',
+        'target_progres_persentase' => 'integer',
     ];
 
     public const STATUS_MENUNGGU_SURVEI   = 'Menunggu Disurvei';
@@ -125,11 +130,37 @@ class RumahWarga extends Model
         return in_array($this->status, [self::STATUS_DRAF, self::STATUS_PERLU_PERBAIKAN]);
     }
 
+    public function nikPenuh(): string
+    {
+        if (!$this->nik_enc) {
+            return '-';
+        }
+
+        return app(\App\Modules\Core\Services\NikEncryptor::class)->decryptNik($this->nik_enc);
+    }
+
     public function nikTersamar(): string
     {
         $nik = app(\App\Modules\Core\Services\NikEncryptor::class)->decryptNik($this->nik_enc);
         if (strlen($nik) < 16) return $nik;
         return substr($nik, 0, 6) . str_repeat('*', 6) . substr($nik, -4);
+    }
+
+    /**
+     * SCRUM-196: Tampilkan NIK penuh khusus untuk Pimpinan pada halaman & ekspor laporan,
+     * sementara role lain tetap mengikuti tampilan NIK tersamar.
+     */
+    public function nikUntukTampilanLaporan(?User $user = null): string
+    {
+        if (!$this->nik_enc) {
+            return '-';
+        }
+
+        if ($user?->isPimpinan()) {
+            return $this->nikPenuh();
+        }
+
+        return $this->nikTersamar();
     }
 
     public function noKkTersamar(): string
@@ -217,5 +248,60 @@ class RumahWarga extends Model
         }
         $bulanSingkat = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
         return $dt->day . ' ' . ($bulanSingkat[$dt->month] ?? $dt->format('M')) . ' ' . $dt->year;
+    }
+
+    /**
+     * SCRUM-191: Evaluasi apakah pengisian progres berada di luar jadwal estimasi yang ditentukan Admin.
+     * Mengembalikan teks keterangan anomali jika di luar jadwal, atau null jika sesuai jadwal.
+     */
+    public function evaluasiAnomaliProgres(string $tanggalProgres, int $persentase): ?string
+    {
+        if (!$this->jadwal_progres_mulai && !$this->jadwal_progres_selesai) {
+            return null;
+        }
+
+        $tgl = \Carbon\Carbon::parse($tanggalProgres)->startOfDay();
+
+        if ($this->jadwal_progres_mulai && $tgl->lt($this->jadwal_progres_mulai->copy()->startOfDay())) {
+            return sprintf(
+                'Tanggal progres (%s) lebih awal dari jadwal mulai estimasi (%s).',
+                $tgl->format('d/m/Y'),
+                $this->jadwal_progres_mulai->format('d/m/Y')
+            );
+        }
+
+        if ($this->jadwal_progres_selesai && $tgl->gt($this->jadwal_progres_selesai->copy()->startOfDay())) {
+            return sprintf(
+                'Tanggal progres (%s) melewati batas jadwal selesai estimasi (%s).',
+                $tgl->format('d/m/Y'),
+                $this->jadwal_progres_selesai->format('d/m/Y')
+            );
+        }
+
+        if (
+            $this->jadwal_progres_selesai
+            && $this->target_progres_persentase !== null
+            && $tgl->equalTo($this->jadwal_progres_selesai->copy()->startOfDay())
+            && $persentase < (int) $this->target_progres_persentase
+        ) {
+            return sprintf(
+                'Progres (%d%%) belum mencapai target estimasi (%d%%) pada batas jadwal (%s).',
+                $persentase,
+                (int) $this->target_progres_persentase,
+                $this->jadwal_progres_selesai->format('d/m/Y')
+            );
+        }
+
+        return null;
+    }
+
+    public function jadwalProgresLabel(): ?string
+    {
+        if (!$this->jadwal_progres_mulai && !$this->jadwal_progres_selesai) {
+            return null;
+        }
+        $mulai = $this->jadwal_progres_mulai ? $this->jadwal_progres_mulai->format('d M Y') : '—';
+        $selesai = $this->jadwal_progres_selesai ? $this->jadwal_progres_selesai->format('d M Y') : '—';
+        return "{$mulai} s.d. {$selesai}";
     }
 }

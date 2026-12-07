@@ -88,7 +88,7 @@
             </div>
             <div>
                 <p class="text-slate-500 text-xs">Penghasilan</p>
-                <p>{{ $rumah->penghasilan ? 'Rp ' . number_format($rumah->penghasilan) : '-' }}</p>
+                <p>{{ $rumah->penghasilan !== null ? \App\Support\NominalFormatter::format($rumah->penghasilan, true) : '-' }}</p>
             </div>
             <div>
                 <p class="text-slate-500 text-xs">Status Kepemilikan</p>
@@ -135,6 +135,27 @@
             @endif
         </div>
     </div>
+
+    {{-- Jadwal Estimasi Progres (SCRUM-191) --}}
+    @if ($rumah->jadwalProgresLabel())
+        <div class="bg-white rounded-lg shadow p-6">
+            <h2 class="text-lg font-semibold text-slate-900 mb-3">Jadwal Estimasi Progres Renovasi</h2>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
+                <div>
+                    <p class="text-slate-500 text-xs">Rentang Waktu Estimasi</p>
+                    <p class="font-semibold text-slate-900">{{ $rumah->jadwalProgresLabel() }}</p>
+                </div>
+                <div>
+                    <p class="text-slate-500 text-xs">Target Progres</p>
+                    <p class="font-medium">{{ $rumah->target_progres_persentase !== null ? $rumah->target_progres_persentase . '%' : '-' }}</p>
+                </div>
+                <div>
+                    <p class="text-slate-500 text-xs">Target Tahap</p>
+                    <p class="font-medium">{{ $rumah->target_progres_tahap ?: '-' }}</p>
+                </div>
+            </div>
+        </div>
+    @endif
 
     {{-- Info Survei --}}
     <div class="bg-white rounded-lg shadow p-6">
