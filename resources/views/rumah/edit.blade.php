@@ -158,13 +158,20 @@
             <h2 class="text-lg font-semibold text-slate-900 mb-3 pb-2 border-b">Penugasan Surveyor</h2>
             <div class="grid grid-cols-1 gap-4">
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Surveyor yang Bertugas</label>
-                    <select name="surveyor_id" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Surveyor yang Bertugas <span class="text-red-500">*</span></label>
+                    <select id="surveyorSelect" name="surveyor_id" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white disabled:bg-slate-100 disabled:text-slate-400">
                         <option value="">Pilih Surveyor...</option>
                         @foreach ($surveyorList as $surveyor)
-                            <option value="{{ $surveyor->id }}" {{ old('surveyor_id', $rumah->surveyor_id) == $surveyor->id ? 'selected' : '' }}>{{ $surveyor->nama }} ({{ $surveyor->wilayah?->nama ?? 'Tanpa Wilayah' }})</option>
+                            <option value="{{ $surveyor->id }}" {{ old('surveyor_id', $rumah->surveyor_id) == $surveyor->id ? 'selected' : '' }}>{{ $surveyor->nama }} ({{ $surveyor->wilayah?->resolveKabupaten()?->nama ?? $surveyor->wilayah?->nama ?? 'Tanpa Wilayah' }})</option>
                         @endforeach
                     </select>
+                    <p id="surveyorHelperText" class="mt-1 text-xs text-slate-500">Daftar surveyor otomatis disesuaikan dengan Kabupaten/Kota lokasi rumah.</p>
+                    <div id="surveyorEmptyAlert" class="hidden mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                        Belum ada surveyor aktif yang ditugaskan di <span id="surveyorEmptyWilayah" class="font-semibold">wilayah ini</span>.
+                        @if (auth()->user()?->isAdmin())
+                            <a href="{{ route('users.create') }}" class="underline font-semibold text-amber-900 hover:text-amber-700 ml-1">Tambah Surveyor</a>
+                        @endif
+                    </div>
                 </div>
             </div>
         </div>
@@ -210,10 +217,78 @@ document.addEventListener('DOMContentLoaded', async function () {
     const kabSelect = document.getElementById('kabupatenSelect');
     const kecSelect = document.getElementById('kecamatanSelect');
     const kelSelect = document.getElementById('kelurahanSelect');
+    const surveyorSelect = document.getElementById('surveyorSelect');
+    const surveyorEmptyAlert = document.getElementById('surveyorEmptyAlert');
+    const surveyorEmptyWilayah = document.getElementById('surveyorEmptyWilayah');
+    const surveyorHelperText = document.getElementById('surveyorHelperText');
 
-    const initKabId = '{{ $initKabId }}';
-    const initKecId = '{{ $initKecId }}';
-    const initKelId = '{{ $initKelId }}';
+    const initKabId = '{{ old('kabupaten_id', $initKabId) }}';
+    const initKecId = '{{ old('kecamatan_id', $initKecId) }}';
+    const initKelId = '{{ old('kelurahan_id', $initKelId) }}';
+    const initSurveyorId = '{{ old('surveyor_id', $rumah->surveyor_id) }}';
+
+    async function loadSurveyorByWilayah(wilayahId, preferredId = '') {
+        if (!surveyorSelect) return;
+
+        if (!wilayahId) {
+            surveyorSelect.innerHTML = '<option value="">Pilih Kabupaten/Kota terlebih dahulu...</option>';
+            surveyorSelect.disabled = true;
+            surveyorEmptyAlert?.classList.add('hidden');
+            return;
+        }
+
+        surveyorSelect.innerHTML = '<option value="">Memuat surveyor sesuai lokasi...</option>';
+        surveyorSelect.disabled = true;
+        surveyorEmptyAlert?.classList.add('hidden');
+
+        try {
+            const res = await fetch(`/rumah/surveyor-by-wilayah?wilayah_id=${encodeURIComponent(wilayahId)}`);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const json = await res.json();
+            const items = Array.isArray(json.data) ? json.data : [];
+
+            const seen = new Set();
+            const uniqueItems = items.filter(item => {
+                if (seen.has(item.id)) return false;
+                seen.add(item.id);
+                return true;
+            });
+
+            if (uniqueItems.length === 0) {
+                surveyorSelect.innerHTML = '<option value="">Tidak ada surveyor aktif di lokasi ini</option>';
+                surveyorSelect.disabled = true;
+                if (surveyorEmptyWilayah) {
+                    surveyorEmptyWilayah.textContent = json.wilayah_nama || 'Kabupaten/Kota terpilih';
+                }
+                surveyorEmptyAlert?.classList.remove('hidden');
+                return;
+            }
+
+            surveyorSelect.innerHTML = '<option value="">Pilih Surveyor...</option>';
+            uniqueItems.forEach(item => {
+                const opt = document.createElement('option');
+                opt.value = item.id;
+                opt.textContent = `${item.nama} (${item.wilayah_nama})`;
+                if (preferredId && String(item.id) === String(preferredId)) {
+                    opt.selected = true;
+                }
+                surveyorSelect.appendChild(opt);
+            });
+
+            if (uniqueItems.length === 1 && !preferredId) {
+                surveyorSelect.value = String(uniqueItems[0].id);
+            }
+
+            surveyorSelect.disabled = false;
+            if (surveyorHelperText && json.wilayah_nama) {
+                surveyorHelperText.textContent = `Menampilkan ${uniqueItems.length} surveyor aktif yang bertugas di ${json.wilayah_nama}.`;
+            }
+        } catch (err) {
+            console.error('Gagal memuat surveyor:', err);
+            surveyorSelect.innerHTML = '<option value="">Gagal memuat daftar surveyor</option>';
+            surveyorSelect.disabled = true;
+        }
+    }
 
     async function loadKecamatan(kabId, selectedKecId = '') {
         if (!kabId) {
@@ -271,6 +346,7 @@ document.addEventListener('DOMContentLoaded', async function () {
 
     if (initKabId) {
         await loadKecamatan(initKabId, initKecId);
+        await loadSurveyorByWilayah(initKabId, initSurveyorId);
     }
     if (initKecId) {
         await loadKelurahan(initKecId, initKelId);
@@ -281,12 +357,16 @@ document.addEventListener('DOMContentLoaded', async function () {
             kelSelect.innerHTML = '<option value="">Pilih kecamatan dulu</option>';
             kelSelect.disabled = true;
             await loadKecamatan(this.value);
+            await loadSurveyorByWilayah(this.value);
         });
     }
 
     if (kecSelect) {
         kecSelect.addEventListener('change', async function () {
             await loadKelurahan(this.value);
+            if (!kabSelect.value && this.value) {
+                await loadSurveyorByWilayah(this.value);
+            }
         });
     }
 });

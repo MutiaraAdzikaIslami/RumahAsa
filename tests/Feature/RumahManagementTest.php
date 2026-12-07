@@ -247,4 +247,99 @@ class RumahManagementTest extends TestCase
             ->assertSee('-7.3168500')
             ->assertSee('112.7852100');
     }
+
+    public function test_endpoint_surveyor_by_wilayah_hanya_tampilkan_surveyor_aktif_di_lokasi_tersebut(): void
+    {
+        $roleSurveyor = Role::where('kode', 'surveyor')->firstOrFail();
+
+        $kabSby = Wilayah::create(['kode' => '3578', 'nama' => 'Kota Surabaya', 'tingkat' => Wilayah::TINGKAT_KABUPATEN_KOTA]);
+        $kabSby->update(['path' => '/' . $kabSby->id]);
+        $kecRungkut = Wilayah::create(['kode' => '357801', 'nama' => 'Rungkut', 'tingkat' => Wilayah::TINGKAT_KECAMATAN, 'parent_id' => $kabSby->id]);
+        $kecRungkut->update(['path' => $kabSby->path . '/' . $kecRungkut->id]);
+
+        $kabSda = Wilayah::create(['kode' => '3515', 'nama' => 'Kabupaten Sidoarjo', 'tingkat' => Wilayah::TINGKAT_KABUPATEN_KOTA]);
+        $kabSda->update(['path' => '/' . $kabSda->id]);
+
+        $sbyAktif = User::factory()->create([
+            'nama'       => 'Surveyor Surabaya Aktif',
+            'role_id'    => $roleSurveyor->id,
+            'wilayah_id' => $kabSby->id,
+            'is_aktif'   => true,
+        ]);
+        $sbyNonaktif = User::factory()->create([
+            'nama'       => 'Surveyor Surabaya Nonaktif',
+            'role_id'    => $roleSurveyor->id,
+            'wilayah_id' => $kabSby->id,
+            'is_aktif'   => false,
+        ]);
+        $sdaAktif = User::factory()->create([
+            'nama'       => 'Surveyor Sidoarjo Aktif',
+            'role_id'    => $roleSurveyor->id,
+            'wilayah_id' => $kabSda->id,
+            'is_aktif'   => true,
+        ]);
+
+        // Filter menggunakan Kabupaten maupun Kecamatan turunannya harus mengembalikan surveyor Surabaya aktif saja
+        $res = $this->actingAs($this->admin)->getJson('/rumah/surveyor-by-wilayah?wilayah_id=' . $kecRungkut->id);
+        $res->assertOk();
+
+        $ids = collect($res->json('data'))->pluck('id')->all();
+        $this->assertEquals([$sbyAktif->id], $ids);
+        $this->assertNotContains($sbyNonaktif->id, $ids);
+        $this->assertNotContains($sdaAktif->id, $ids);
+    }
+
+    public function test_admin_ditolak_menugaskan_surveyor_dari_kabupaten_berbeda(): void
+    {
+        $roleSurveyor = Role::where('kode', 'surveyor')->firstOrFail();
+
+        $kabSby = Wilayah::create(['kode' => '3578', 'nama' => 'Kota Surabaya', 'tingkat' => Wilayah::TINGKAT_KABUPATEN_KOTA]);
+        $kabSby->update(['path' => '/' . $kabSby->id]);
+        $kelSby = Wilayah::create(['kode' => '3578011001', 'nama' => 'Kedung Baruk', 'tingkat' => Wilayah::TINGKAT_KELURAHAN, 'parent_id' => $kabSby->id]);
+        $kelSby->update(['path' => $kabSby->path . '/' . $kelSby->id]);
+
+        $kabSda = Wilayah::create(['kode' => '3515', 'nama' => 'Kabupaten Sidoarjo', 'tingkat' => Wilayah::TINGKAT_KABUPATEN_KOTA]);
+        $kabSda->update(['path' => '/' . $kabSda->id]);
+
+        $surveyorSda = User::factory()->create([
+            'nama'       => 'Surveyor Sidoarjo',
+            'role_id'    => $roleSurveyor->id,
+            'wilayah_id' => $kabSda->id,
+            'is_aktif'   => true,
+        ]);
+        $surveyorSby = User::factory()->create([
+            'nama'       => 'Surveyor Surabaya',
+            'role_id'    => $roleSurveyor->id,
+            'wilayah_id' => $kabSby->id,
+            'is_aktif'   => true,
+        ]);
+
+        // Penugasan lintas kabupaten harus ditolak
+        $resGagal = $this->actingAs($this->admin)->post('/rumah', [
+            'nama_kepala_keluarga' => 'Warga Surabaya',
+            'nik'                  => '3578010000000101',
+            'no_kk'                => '3578010000000102',
+            'alamat'               => 'Jl. Rungkut No. 1',
+            'wilayah_id'           => $kelSby->id,
+            'surveyor_id'          => $surveyorSda->id,
+            'action'               => 'save',
+        ]);
+        $resGagal->assertSessionHasErrors('surveyor_id');
+
+        // Penugasan surveyor kabupaten yang sama harus berhasil
+        $resSukses = $this->actingAs($this->admin)->post('/rumah', [
+            'nama_kepala_keluarga' => 'Warga Surabaya',
+            'nik'                  => '3578010000000101',
+            'no_kk'                => '3578010000000102',
+            'alamat'               => 'Jl. Rungkut No. 1',
+            'wilayah_id'           => $kelSby->id,
+            'surveyor_id'          => $surveyorSby->id,
+            'action'               => 'save',
+        ]);
+        $resSukses->assertRedirect();
+        $this->assertDatabaseHas('rumah_warga', [
+            'nama_kepala_keluarga' => 'Warga Surabaya',
+            'surveyor_id'          => $surveyorSby->id,
+        ]);
+    }
 }
