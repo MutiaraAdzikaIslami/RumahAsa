@@ -66,14 +66,15 @@ class UserController extends Controller
         $roles = collect($this->userService->listRoles());
 
         $kabupatenList = Wilayah::where('tingkat', Wilayah::TINGKAT_KABUPATEN_KOTA)
+            ->where('is_aktif', true)
             ->orderBy('nama')
             ->get(['id', 'kode', 'nama']);
 
-        $kecamatanList = Wilayah::where('tingkat', Wilayah::TINGKAT_KECAMATAN)
-            ->orderBy('nama')
-            ->get(['id', 'parent_id', 'kode', 'nama']);
-
-        return view('users.create', compact('roles', 'kabupatenList', 'kecamatanList'));
+        return view('users.create', [
+            'roles'               => $roles,
+            'kabupatenList'       => $kabupatenList,
+            'selectedKabupatenId' => old('wilayah_id'),
+        ]);
     }
 
     public function store(StoreUserRequest $request): JsonResponse|RedirectResponse
@@ -99,18 +100,18 @@ class UserController extends Controller
     {
         $roles = collect($this->userService->listRoles());
         $kabupatenList = Wilayah::where('tingkat', Wilayah::TINGKAT_KABUPATEN_KOTA)
+            ->where('is_aktif', true)
             ->orderBy('nama')
             ->get(['id', 'kode', 'nama']);
 
-        $kecamatanList = Wilayah::where('tingkat', Wilayah::TINGKAT_KECAMATAN)
-            ->orderBy('nama')
-            ->get(['id', 'parent_id', 'kode', 'nama']);
+        $user->load('wilayah.parent.parent.parent');
+        $selectedKabupatenId = old('wilayah_id', $user->wilayah?->resolveKabupaten()?->id ?? $user->wilayah_id);
 
         return view('users.create', [
-            'user'          => $user,
-            'roles'         => $roles,
-            'kabupatenList' => $kabupatenList,
-            'kecamatanList' => $kecamatanList,
+            'user'                => $user,
+            'roles'               => $roles,
+            'kabupatenList'       => $kabupatenList,
+            'selectedKabupatenId' => $selectedKabupatenId,
         ]);
     }
 

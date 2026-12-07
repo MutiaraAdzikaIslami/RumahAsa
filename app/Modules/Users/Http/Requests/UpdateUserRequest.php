@@ -4,6 +4,7 @@ namespace App\Modules\Users\Http\Requests;
 
 use App\Models\Role;
 use App\Models\User;
+use App\Models\Wilayah;
 use App\Modules\Core\Rules\AlphanumericPassword;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -50,6 +51,15 @@ class UpdateUserRequest extends FormRequest
             if ($role->kode === 'surveyor') {
                 if (empty($effectiveWilayahId)) {
                     $validator->errors()->add('wilayah_id', 'Surveyor wajib memiliki wilayah tugas.');
+                } else {
+                    $wilayah = Wilayah::find($effectiveWilayahId);
+                    $hasKabupatenMaster = Wilayah::where('tingkat', Wilayah::TINGKAT_KABUPATEN_KOTA)->exists();
+                    if ($wilayah && $hasKabupatenMaster && $wilayah->tingkat !== Wilayah::TINGKAT_KABUPATEN_KOTA) {
+                        $validator->errors()->add(
+                            'wilayah_id',
+                            'Wilayah tugas Surveyor harus dipilih pada tingkat Kabupaten/Kota.'
+                        );
+                    }
                 }
             } elseif (!empty($effectiveWilayahId)) {
                 $validator->errors()->add(
