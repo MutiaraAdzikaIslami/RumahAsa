@@ -3,7 +3,52 @@
 @section('title', $progres ? 'Ubah Progres Renovasi' : 'Tambah Progres Renovasi')
 
 @section('content')
-<div class="max-w-3xl mx-auto space-y-6">
+@php
+    $jadwalMulai = $rumah->jadwal_progres_mulai?->format('Y-m-d');
+    $jadwalSelesai = $rumah->jadwal_progres_selesai?->format('Y-m-d');
+    $targetPersen = $rumah->target_progres_persentase;
+@endphp
+<div x-data="{
+        jadwalMulai: @js($jadwalMulai),
+        jadwalSelesai: @js($jadwalSelesai),
+        targetPersen: @js($targetPersen),
+        confirmOutOfSchedule: false,
+        alasanLuarJadwal: '',
+        pendingForm: null,
+        cekJadwalDanSubmit(event) {
+            const form = event.target;
+            if (form.dataset.confirmedOutOfSchedule === '1') {
+                return true;
+            }
+            const tgl = form.querySelector('[name=tanggal_progres]')?.value || '';
+            const persen = parseInt(form.querySelector('[name=persentase]')?.value || '0', 10);
+            let alasan = '';
+
+            if (tgl && this.jadwalMulai && tgl < this.jadwalMulai) {
+                alasan = `Tanggal progres (${tgl}) lebih awal dari jadwal mulai estimasi (${this.jadwalMulai}).`;
+            } else if (tgl && this.jadwalSelesai && tgl > this.jadwalSelesai) {
+                alasan = `Tanggal progres (${tgl}) melewati batas jadwal selesai estimasi (${this.jadwalSelesai}).`;
+            } else if (tgl && this.jadwalSelesai && this.targetPersen !== null && tgl === this.jadwalSelesai && persen < this.targetPersen) {
+                alasan = `Persentase progres (${persen}%) belum mencapai target estimasi (${this.targetPersen}%) pada batas jadwal (${this.jadwalSelesai}).`;
+            }
+
+            if (alasan) {
+                event.preventDefault();
+                this.alasanLuarJadwal = alasan;
+                this.pendingForm = form;
+                this.confirmOutOfSchedule = true;
+            }
+        },
+        lanjutkanSubmit() {
+            if (this.pendingForm) {
+                this.pendingForm.dataset.confirmedOutOfSchedule = '1';
+                this.confirmOutOfSchedule = false;
+                this.pendingForm.submit();
+            }
+        }
+     }"
+     @keydown.escape.window="confirmOutOfSchedule = false"
+     class="max-w-3xl mx-auto space-y-6">
     {{-- Navigasi Kembali --}}
     <div class="flex items-center justify-between">
         <a href="{{ route('bantuan.progres.index', $rumah) }}" class="inline-flex items-center gap-2 text-sm font-semibold text-forest hover:text-forest-dark transition">
@@ -40,9 +85,25 @@
             </div>
         @endif
 
+        @if ($rumah->jadwalProgresLabel())
+            <div class="mx-6 mt-5 p-3.5 rounded-xl bg-amber-50/80 border border-amber-200 text-xs text-amber-900 flex items-start gap-2.5">
+                <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-700 flex-shrink-0 mt-0.5"></i>
+                <div>
+                    <p class="font-bold">Jadwal Estimasi Progres: {{ $rumah->jadwalProgresLabel() }}</p>
+                    @if ($rumah->target_progres_persentase !== null || $rumah->target_progres_tahap)
+                        <p class="text-amber-800 mt-0.5">
+                            Target: {{ $rumah->target_progres_persentase !== null ? $rumah->target_progres_persentase . '%' : '' }}
+                            {{ $rumah->target_progres_tahap ? '· ' . $rumah->target_progres_tahap : '' }}
+                        </p>
+                    @endif
+                </div>
+            </div>
+        @endif
+
         <form method="POST"
               action="{{ $progres ? route('bantuan.progres.update', [$rumah, $progres]) : route('bantuan.progres.store', $rumah) }}"
               enctype="multipart/form-data"
+              @submit="cekJadwalDanSubmit($event)"
               class="p-6 space-y-5">
             @csrf
             @if ($progres)
@@ -159,6 +220,39 @@
                 </button>
             </div>
         </form>
+    </div>
+
+    {{-- Modal Konfirmasi Pengisian Progres Di Luar Jadwal (SCRUM-191) --}}
+    <div x-show="confirmOutOfSchedule" x-cloak x-transition.opacity.duration.150ms
+         class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+        <div @click.away="confirmOutOfSchedule = false"
+             class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-red-200 space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center flex-shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-extrabold text-slate-900">Konfirmasi Pengisian Di Luar Jadwal</h3>
+                    <p class="text-xs text-slate-700 mt-1 leading-relaxed font-medium">
+                        Pengisian progres dilakukan di luar jadwal estimasi yang telah ditentukan, Anda yakin?
+                    </p>
+                </div>
+            </div>
+            <div class="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-800 space-y-1">
+                <p x-text="alasanLuarJadwal"></p>
+                <p class="text-[11px] text-red-700">Jika dilanjutkan, aktivitas ini akan tercatat dengan indikator anomali pada Audit Log Admin.</p>
+            </div>
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+                <button type="button" @click="confirmOutOfSchedule = false"
+                        class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-bold text-slate-700 hover:bg-slate-50 transition">
+                    Batal
+                </button>
+                <button type="button" @click="lanjutkanSubmit()"
+                        class="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-sm transition">
+                    Ya, Lanjutkan
+                </button>
+            </div>
+        </div>
     </div>
 </div>
 @endsection

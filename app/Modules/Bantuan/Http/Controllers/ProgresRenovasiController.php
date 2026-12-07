@@ -59,7 +59,13 @@ class ProgresRenovasiController extends Controller
             return back()->withErrors(['persentase' => $error])->withInput();
         }
 
-        $progres = $bantuan->progres()->create($data);
+        $alasanAnomali = $rumah->evaluasiAnomaliProgres($data['tanggal_progres'], $data['persentase']);
+        $isAnomali = $alasanAnomali !== null;
+
+        $progres = $bantuan->progres()->create($data + [
+            'is_di_luar_jadwal'  => $isAnomali,
+            'keterangan_anomali' => $alasanAnomali,
+        ]);
 
         $this->simpanFotoUpload($request, $bantuan, $progres);
 
@@ -67,10 +73,26 @@ class ProgresRenovasiController extends Controller
             aksi:      AuditLog::AKSI['PROGRES_CREATE'],
             entitas:   'progres_renovasi',
             entitasId: $progres->id,
-            dataBaru:  $data,
+            dataBaru:  $data + [
+                'rumah_id'               => $rumah->id,
+                'kode_registrasi'        => $rumah->kode_registrasi,
+                'nama_kepala_keluarga'   => $rumah->nama_kepala_keluarga,
+                'is_di_luar_jadwal'      => $isAnomali,
+                'keterangan_anomali'     => $alasanAnomali,
+                'jadwal_progres_mulai'   => $rumah->jadwal_progres_mulai?->format('Y-m-d'),
+                'jadwal_progres_selesai' => $rumah->jadwal_progres_selesai?->format('Y-m-d'),
+            ],
+            isAnomali: $isAnomali,
         );
 
-        return redirect()->route('bantuan.progres.index', $rumah)->with('success', 'Progres renovasi ditambahkan.');
+        $redirect = redirect()->route('bantuan.progres.index', $rumah)
+            ->with('success', 'Progres renovasi ditambahkan.');
+
+        if ($isAnomali) {
+            $redirect->with('warning', 'Pengisian progres dilakukan di luar jadwal estimasi dan telah ditandai sebagai aktivitas anomali pada Audit Log Admin.');
+        }
+
+        return $redirect;
     }
 
     public function edit(RumahWarga $rumah, ProgresRenovasi $progres)
@@ -91,8 +113,21 @@ class ProgresRenovasiController extends Controller
             return back()->withErrors(['persentase' => $error])->withInput();
         }
 
-        $dataLama = $progres->only(['tahap_pekerjaan', 'persentase', 'tanggal_progres', 'catatan']);
-        $progres->update($data);
+        $alasanAnomali = $rumah->evaluasiAnomaliProgres($data['tanggal_progres'], $data['persentase']);
+        $isAnomali = $alasanAnomali !== null;
+
+        $dataLama = $progres->only([
+            'tahap_pekerjaan',
+            'persentase',
+            'tanggal_progres',
+            'catatan',
+            'is_di_luar_jadwal',
+            'keterangan_anomali',
+        ]);
+        $progres->update($data + [
+            'is_di_luar_jadwal'  => $isAnomali,
+            'keterangan_anomali' => $alasanAnomali,
+        ]);
 
         $this->simpanFotoUpload($request, $bantuan, $progres);
 
@@ -100,11 +135,27 @@ class ProgresRenovasiController extends Controller
             aksi:      AuditLog::AKSI['PROGRES_UPDATE'],
             entitas:   'progres_renovasi',
             entitasId: $progres->id,
-            dataBaru:  $data,
+            dataBaru:  $data + [
+                'rumah_id'               => $rumah->id,
+                'kode_registrasi'        => $rumah->kode_registrasi,
+                'nama_kepala_keluarga'   => $rumah->nama_kepala_keluarga,
+                'is_di_luar_jadwal'      => $isAnomali,
+                'keterangan_anomali'     => $alasanAnomali,
+                'jadwal_progres_mulai'   => $rumah->jadwal_progres_mulai?->format('Y-m-d'),
+                'jadwal_progres_selesai' => $rumah->jadwal_progres_selesai?->format('Y-m-d'),
+            ],
             dataLama:  $dataLama,
+            isAnomali: $isAnomali,
         );
 
-        return redirect()->route('bantuan.progres.index', $rumah)->with('success', 'Progres renovasi diperbarui.');
+        $redirect = redirect()->route('bantuan.progres.index', $rumah)
+            ->with('success', 'Progres renovasi diperbarui.');
+
+        if ($isAnomali) {
+            $redirect->with('warning', 'Perubahan progres berada di luar jadwal estimasi dan ditandai sebagai aktivitas anomali pada Audit Log Admin.');
+        }
+
+        return $redirect;
     }
 
     public function destroy(RumahWarga $rumah, ProgresRenovasi $progres)

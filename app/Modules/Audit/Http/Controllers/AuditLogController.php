@@ -11,7 +11,7 @@ class AuditLogController extends Controller
 {
     public function index(Request $request): JsonResponse
     {
-        $query = AuditLog::query()->with('user:id,nama,username');
+        $query = AuditLog::query()->with(['user:id,nama,username,role_id', 'user.role:id,kode,nama']);
 
         if ($userId = $request->query('user_id')) {
             $query->where('user_id', $userId);
@@ -21,6 +21,14 @@ class AuditLogController extends Controller
         }
         if ($entitas = $request->query('entitas')) {
             $query->where('entitas', $entitas);
+        }
+        if ($request->filled('anomali')) {
+            $anomaliVal = $request->query('anomali');
+            if ($anomaliVal === '1' || $anomaliVal === 'true') {
+                $query->where('is_anomali', true);
+            } elseif ($anomaliVal === '0' || $anomaliVal === 'false') {
+                $query->where('is_anomali', false);
+            }
         }
         if ($dateFrom = $request->query('date_from')) {
             $query->whereDate('created_at', '>=', $dateFrom);
@@ -32,15 +40,21 @@ class AuditLogController extends Controller
             $query->where(function ($q) use ($search) {
                 $q->where('data_baru', 'like', "%{$search}%")
                   ->orWhere('data_lama', 'like', "%{$search}%")
-                  ->orWhere('ip_address', 'like', "%{$search}%");
+                  ->orWhere('ip_address', 'like', "%{$search}%")
+                  ->orWhereHas('user', function ($uq) use ($search) {
+                      $uq->where('nama', 'like', "%{$search}%")
+                         ->orWhere('username', 'like', "%{$search}%");
+                  });
             });
         }
 
         $perPage = min((int) $request->query('per_page', 25), 100);
+        $paginated = $query->orderByDesc('created_at')->orderByDesc('id')->paginate($perPage);
 
-        return response()->json(
-            $query->orderByDesc('created_at')->paginate($perPage)
-        );
+        return response()->json(array_merge(
+            $paginated->toArray(),
+            ['anomali_total' => AuditLog::where('is_anomali', true)->count()]
+        ));
     }
 
     public function show(AuditLog $auditLog): JsonResponse

@@ -368,7 +368,11 @@ class RumahController extends Controller
             'rw_text'               => 'nullable|string|max:10',
             'rt_text'               => 'nullable|string|max:10',
             // FIX: surveyor_id wajib diisi oleh Admin
-            'surveyor_id'           => 'required|exists:users,id',
+            'surveyor_id'               => 'required|exists:users,id',
+            'jadwal_progres_mulai'      => 'nullable|date',
+            'jadwal_progres_selesai'    => 'nullable|date|after_or_equal:jadwal_progres_mulai',
+            'target_progres_persentase' => 'nullable|integer|between:0,100',
+            'target_progres_tahap'      => 'nullable|string|max:100',
         ];
 
         $validated = $request->validate($rules, [
@@ -537,7 +541,11 @@ class RumahController extends Controller
             'kelurahan_id'          => 'nullable|exists:wilayah,id',
             'rw_text'               => 'nullable|string|max:10',
             'rt_text'               => 'nullable|string|max:10',
-            'surveyor_id'           => 'required|exists:users,id',
+            'surveyor_id'               => 'required|exists:users,id',
+            'jadwal_progres_mulai'      => 'nullable|date',
+            'jadwal_progres_selesai'    => 'nullable|date|after_or_equal:jadwal_progres_mulai',
+            'target_progres_persentase' => 'nullable|integer|between:0,100',
+            'target_progres_tahap'      => 'nullable|string|max:100',
         ];
 
         $validated = $request->validate($rules);

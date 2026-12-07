@@ -16,6 +16,9 @@
         ['label' => 'Finishing',         'min' => 100],
     ];
     $tahapSelesaiCount = collect($tahapanMaster)->filter(fn ($t) => $persenTerakhir >= $t['min'])->count();
+    $jadwalMulai = $rumah->jadwal_progres_mulai?->format('Y-m-d');
+    $jadwalSelesai = $rumah->jadwal_progres_selesai?->format('Y-m-d');
+    $targetPersen = $rumah->target_progres_persentase;
 @endphp
 
 <div x-data="{
@@ -25,13 +28,50 @@
         lightboxOpen: false,
         lightboxImage: '',
         lightboxTitle: '',
+        jadwalMulai: @js($jadwalMulai),
+        jadwalSelesai: @js($jadwalSelesai),
+        targetPersen: @js($targetPersen),
+        confirmOutOfSchedule: false,
+        alasanLuarJadwal: '',
+        pendingForm: null,
         openPhoto(url, title) {
             this.lightboxImage = url;
             this.lightboxTitle = title;
             this.lightboxOpen = true;
+        },
+        cekJadwalDanSubmit(event) {
+            const form = event.target;
+            if (form.dataset.confirmedOutOfSchedule === '1') {
+                return true;
+            }
+            const tgl = form.querySelector('[name=tanggal_progres]')?.value || '';
+            const persen = parseInt(form.querySelector('[name=persentase]')?.value || '0', 10);
+            let alasan = '';
+
+            if (tgl && this.jadwalMulai && tgl < this.jadwalMulai) {
+                alasan = `Tanggal progres (${tgl}) lebih awal dari jadwal mulai estimasi (${this.jadwalMulai}).`;
+            } else if (tgl && this.jadwalSelesai && tgl > this.jadwalSelesai) {
+                alasan = `Tanggal progres (${tgl}) melewati batas jadwal selesai estimasi (${this.jadwalSelesai}).`;
+            } else if (tgl && this.jadwalSelesai && this.targetPersen !== null && tgl === this.jadwalSelesai && persen < this.targetPersen) {
+                alasan = `Persentase progres (${persen}%) belum mencapai target estimasi (${this.targetPersen}%) pada batas jadwal (${this.jadwalSelesai}).`;
+            }
+
+            if (alasan) {
+                event.preventDefault();
+                this.alasanLuarJadwal = alasan;
+                this.pendingForm = form;
+                this.confirmOutOfSchedule = true;
+            }
+        },
+        lanjutkanSubmit() {
+            if (this.pendingForm) {
+                this.pendingForm.dataset.confirmedOutOfSchedule = '1';
+                this.confirmOutOfSchedule = false;
+                this.pendingForm.submit();
+            }
         }
      }"
-     @keydown.escape.window="openModalTambah = false; editItemId = null; deleteItemId = null; lightboxOpen = false"
+     @keydown.escape.window="openModalTambah = false; editItemId = null; deleteItemId = null; lightboxOpen = false; confirmOutOfSchedule = false"
      class="space-y-6 ra-page-enter">
 
     {{-- Header Section (Mockup Surveyor Halaman 9) --}}
@@ -81,6 +121,23 @@
                     @endforeach
                 </select>
             </div>
+        </div>
+    @endif
+
+    {{-- Banner Jadwal Estimasi Progres (SCRUM-191) --}}
+    @if ($rumah->jadwalProgresLabel())
+        <div class="rounded-2xl border border-amber-200 bg-amber-50/80 px-5 py-3.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+                <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-700 flex-shrink-0"></i>
+                <span>
+                    <strong>Jadwal Estimasi Progres:</strong> {{ $rumah->jadwalProgresLabel() }}
+                    @if ($rumah->target_progres_persentase !== null || $rumah->target_progres_tahap)
+                        &middot; Target:
+                        <strong>{{ $rumah->target_progres_persentase !== null ? $rumah->target_progres_persentase . '%' : '' }} {{ $rumah->target_progres_tahap }}</strong>
+                    @endif
+                </span>
+            </div>
+            <span class="text-[11px] text-amber-800">Pengisian di luar rentang jadwal akan ditandai merah di Audit Log Admin.</span>
         </div>
     @endif
 
@@ -206,14 +263,21 @@
                                 </div>
 
                                 {{-- Kartu Progres --}}
-                                <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-sm space-y-4 hover:border-slate-300 transition ra-card-hover">
+                                <div class="rounded-2xl border p-5 shadow-sm space-y-4 transition ra-card-hover {{ $p->is_di_luar_jadwal ? 'border-red-300 bg-red-50/40 hover:border-red-400' : 'bg-white border-slate-200/90 hover:border-slate-300' }}">
                                     {{-- Header Kartu Progres --}}
                                     <div class="flex items-center justify-between">
-                                        <div class="flex items-center gap-2">
+                                        <div class="flex flex-wrap items-center gap-2">
                                             <h3 class="text-sm font-bold text-slate-900">{{ $p->tahap_pekerjaan }}</h3>
                                             @if ($index === 0)
                                                 <span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[10px] font-bold">
                                                     Terbaru
+                                                </span>
+                                            @endif
+                                            @if ($p->is_di_luar_jadwal)
+                                                <span class="inline-flex items-center gap-1 px-2.5 py-0.5 bg-red-100 text-red-700 border border-red-200 rounded-full text-[10px] font-bold"
+                                                      title="{{ $p->keterangan_anomali }}">
+                                                    <i data-lucide="alert-triangle" class="w-3 h-3"></i>
+                                                    Di luar jadwal
                                                 </span>
                                             @endif
                                         </div>
@@ -251,6 +315,12 @@
                                     </div>
 
                                     {{-- Catatan --}}
+                                    @if ($p->is_di_luar_jadwal && $p->keterangan_anomali)
+                                        <div class="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-[11px] text-red-800 font-medium flex items-start gap-2">
+                                            <i data-lucide="alert-circle" class="w-3.5 h-3.5 text-red-600 flex-shrink-0 mt-0.5"></i>
+                                            <span>{{ $p->keterangan_anomali }}</span>
+                                        </div>
+                                    @endif
                                     @if ($p->catatan)
                                         <p class="text-xs text-slate-600 leading-relaxed bg-slate-50 p-3 rounded-xl border border-slate-100">
                                             {{ $p->catatan }}
@@ -361,7 +431,7 @@
                         </button>
                     </div>
 
-                    <form method="POST" action="{{ route('bantuan.progres.store', $rumah) }}" enctype="multipart/form-data" class="space-y-4">
+                    <form method="POST" action="{{ route('bantuan.progres.store', $rumah) }}" enctype="multipart/form-data" @submit="cekJadwalDanSubmit($event)" class="space-y-4">
                         @csrf
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1.5">Tahap pekerjaan <span class="text-rose-600">*</span></label>
@@ -447,7 +517,7 @@
                             </button>
                         </div>
 
-                        <form method="POST" action="{{ route('bantuan.progres.update', [$rumah, $p]) }}" enctype="multipart/form-data" class="space-y-4">
+                        <form method="POST" action="{{ route('bantuan.progres.update', [$rumah, $p]) }}" enctype="multipart/form-data" @submit="cekJadwalDanSubmit($event)" class="space-y-4">
                             @csrf
                             @method('PUT')
                             <div>
@@ -545,6 +615,43 @@
             </div>
             <div class="p-4 bg-slate-950/5 flex items-center justify-center">
                 <img :src="lightboxImage" alt="Preview Dokumentasi" class="max-h-[72vh] w-auto object-contain rounded-xl shadow-sm">
+            </div>
+        </div>
+    </div>
+
+    {{-- ======================================================================= --}}
+    {{-- MODAL POP-UP 4: KONFIRMASI PENGISIAN PROGRES DI LUAR JADWAL (SCRUM-191) --}}
+    {{-- ======================================================================= --}}
+    <div x-show="confirmOutOfSchedule"
+         x-cloak
+         x-transition.opacity.duration.150ms
+         class="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div @click.away="confirmOutOfSchedule = false"
+             class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-red-200 space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-red-100 text-red-600 flex items-center justify-center flex-shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-extrabold text-slate-900">Konfirmasi Pengisian Di Luar Jadwal</h3>
+                    <p class="text-xs text-slate-700 mt-1 leading-relaxed font-medium">
+                        Pengisian progres dilakukan di luar jadwal estimasi yang telah ditentukan, Anda yakin?
+                    </p>
+                </div>
+            </div>
+            <div class="rounded-xl bg-red-50 border border-red-200 px-3.5 py-2.5 text-xs text-red-800 space-y-1">
+                <p x-text="alasanLuarJadwal"></p>
+                <p class="text-[11px] text-red-700">Jika dilanjutkan, aktivitas ini akan tercatat dengan indikator anomali merah pada Audit Log Admin.</p>
+            </div>
+            <div class="flex items-center justify-end gap-2.5 pt-1">
+                <button type="button" @click="confirmOutOfSchedule = false"
+                        class="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition">
+                    Batal
+                </button>
+                <button type="button" @click="lanjutkanSubmit()"
+                        class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow-sm transition">
+                    Ya, Lanjutkan
+                </button>
             </div>
         </div>
     </div>

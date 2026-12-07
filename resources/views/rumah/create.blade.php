@@ -164,6 +164,30 @@
             </div>
         </div>
 
+        {{-- Jadwal Estimasi Progres Renovasi (SCRUM-191) --}}
+        <div>
+            <h2 class="text-lg font-semibold text-slate-900 mb-1 pb-2 border-b">Jadwal Estimasi Progres Renovasi <span class="text-xs font-normal text-slate-400">(Opsional)</span></h2>
+            <p class="text-xs text-slate-500 mb-3">Tentukan rentang waktu estimasi pengisian progres renovasi. Jika surveyor mengisi di luar rentang ini, sistem akan meminta konfirmasi dan menandainya sebagai anomali di Audit Log.</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Tanggal Mulai Estimasi</label>
+                    <input type="date" name="jadwal_progres_mulai" value="{{ old('jadwal_progres_mulai') }}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Tanggal Selesai Estimasi</label>
+                    <input type="date" name="jadwal_progres_selesai" value="{{ old('jadwal_progres_selesai') }}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Target Progres (%) <span class="text-xs font-normal text-slate-400">(Opsional)</span></label>
+                    <input type="number" name="target_progres_persentase" value="{{ old('target_progres_persentase') }}" min="0" max="100" placeholder="Mis. 100" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Target Tahap <span class="text-xs font-normal text-slate-400">(Opsional)</span></label>
+                    <input type="text" name="target_progres_tahap" value="{{ old('target_progres_tahap') }}" maxlength="100" placeholder="Mis. Finishing" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+            </div>
+        </div>
+
         {{-- Catatan Koordinat GPS: hanya diisi oleh Surveyor di lapangan --}}
         <div class="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 flex items-start gap-2.5 text-xs text-slate-600">
             <svg class="w-4 h-4 text-emerald-700 mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -20,6 +20,7 @@ class AuditLogger
         ?array $dataBaru = null,
         ?array $dataLama = null,
         ?User $user = null,
+        bool $isAnomali = false,
     ): AuditLog {
         $authUser = Auth::user();
 
@@ -30,6 +31,7 @@ class AuditLogger
             'entitas_id'   => $entitasId,
             'data_baru'    => $dataBaru,
             'data_lama'    => $dataLama,
+            'is_anomali'   => $isAnomali,
             'ip_address'   => $this->request->ip(),
             'user_agent'   => substr((string) $this->request->userAgent(), 0, 255),
         ]);

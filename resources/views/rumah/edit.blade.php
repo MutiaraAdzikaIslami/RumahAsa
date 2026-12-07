@@ -182,6 +182,30 @@
             </div>
         </div>
 
+        {{-- Jadwal Estimasi Progres Renovasi (SCRUM-191) --}}
+        <div>
+            <h2 class="text-lg font-semibold text-slate-900 mb-1 pb-2 border-b">Jadwal Estimasi Progres Renovasi <span class="text-xs font-normal text-slate-400">(Opsional)</span></h2>
+            <p class="text-xs text-slate-500 mb-3">Pengisian progres oleh surveyor di luar rentang tanggal ini akan memunculkan konfirmasi dan ditandai merah pada Audit Log Admin.</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Tanggal Mulai Estimasi</label>
+                    <input type="date" name="jadwal_progres_mulai" value="{{ old('jadwal_progres_mulai', $rumah->jadwal_progres_mulai?->format('Y-m-d')) }}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Tanggal Selesai Estimasi</label>
+                    <input type="date" name="jadwal_progres_selesai" value="{{ old('jadwal_progres_selesai', $rumah->jadwal_progres_selesai?->format('Y-m-d')) }}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Target Progres (%) <span class="text-xs font-normal text-slate-400">(Opsional)</span></label>
+                    <input type="number" name="target_progres_persentase" value="{{ old('target_progres_persentase', $rumah->target_progres_persentase) }}" min="0" max="100" placeholder="Mis. 100" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Target Tahap <span class="text-xs font-normal text-slate-400">(Opsional)</span></label>
+                    <input type="text" name="target_progres_tahap" value="{{ old('target_progres_tahap', $rumah->target_progres_tahap) }}" maxlength="100" placeholder="Mis. Finishing" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+                </div>
+            </div>
+        </div>
+
         {{-- Koordinat GPS: Hanya-Lihat (diisi oleh Surveyor saat survei lapangan) --}}
         <div class="rounded-xl bg-slate-50 border border-slate-200 p-4">
             <div class="flex items-center justify-between gap-2 mb-2">
