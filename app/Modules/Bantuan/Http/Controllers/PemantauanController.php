@@ -21,6 +21,11 @@ class PemantauanController extends Controller
     {
         abort_unless(in_array($rumah->status, BantuanController::STATUS_BANTUAN, true), 404);
 
+        $user = auth()->user();
+        if ($user?->isSurveyor() && (int) $rumah->surveyor_id !== (int) $user->id) {
+            abort(403, 'Anda hanya dapat melihat renovasi rumah yang ditugaskan kepada Anda.');
+        }
+
         $rumah->load([
             'wilayah.parent.parent.parent',
             'surveyor',

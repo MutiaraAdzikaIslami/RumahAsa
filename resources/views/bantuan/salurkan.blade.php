@@ -170,6 +170,38 @@
                        class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-700 shadow-sm">
             </div>
 
+            {{-- Jadwal Estimasi Progres Renovasi (Opsional — SCRUM-191) --}}
+            <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+                <div>
+                    <p class="text-xs font-bold text-slate-800">Jadwal Estimasi Progres Renovasi <span class="font-normal text-slate-400">(Opsional)</span></p>
+                    <p class="text-[11px] text-slate-500 mt-0.5">Isi atau perbarui rentang jadwal estimasi renovasi. Pengisian progres Surveyor di luar jadwal ini akan ditandai anomali di Audit Log Admin.</p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tanggal Mulai Estimasi</label>
+                        <input type="date" name="jadwal_progres_mulai" value="{{ old('jadwal_progres_mulai', $rumah->jadwal_progres_mulai?->format('Y-m-d')) }}"
+                               class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-700">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tanggal Selesai Estimasi</label>
+                        <input type="date" name="jadwal_progres_selesai" value="{{ old('jadwal_progres_selesai', $rumah->jadwal_progres_selesai?->format('Y-m-d')) }}"
+                               class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-700">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Target Progres (%)</label>
+                        <input type="number" name="target_progres_persentase" min="0" max="100" value="{{ old('target_progres_persentase', $rumah->target_progres_persentase) }}"
+                               placeholder="Mis. 100"
+                               class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-700">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Target Tahap</label>
+                        <input type="text" name="target_progres_tahap" maxlength="100" value="{{ old('target_progres_tahap', $rumah->target_progres_tahap) }}"
+                               placeholder="Mis. Finishing"
+                               class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-700">
+                    </div>
+                </div>
+            </div>
+
             {{-- Callout Kepastian Dokumen --}}
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-600 flex items-center gap-2.5">
                 <i data-lucide="shield-check" class="w-4 h-4 text-forest flex-shrink-0"></i>

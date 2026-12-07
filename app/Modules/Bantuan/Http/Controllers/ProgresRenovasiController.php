@@ -27,13 +27,18 @@ class ProgresRenovasiController extends Controller
 
     public function index(RumahWarga $rumah)
     {
+        $this->pastikanSurveyorBerwenang($rumah);
+
         $bantuan = $this->bantuan($rumah);
         $daftar = $bantuan->progres()->with('fotos')->orderBy('tanggal_progres', 'desc')->orderBy('id', 'desc')->get();
 
         $daftarRumahRenovasi = RumahWarga::whereIn('status', [
             RumahWarga::STATUS_DALAM_RENOVASI,
             RumahWarga::STATUS_PENERIMA_BANTUAN,
-        ])->orderBy('nama_kepala_keluarga')->get();
+        ])
+            ->when(auth()->user()?->isSurveyor(), fn ($q) => $q->where('surveyor_id', auth()->id()))
+            ->orderBy('nama_kepala_keluarga')
+            ->get();
 
         return view('bantuan.progres.index', [
             'rumah'               => $rumah,
@@ -45,6 +50,7 @@ class ProgresRenovasiController extends Controller
 
     public function create(RumahWarga $rumah)
     {
+        $this->pastikanSurveyorBerwenang($rumah);
         $bantuan = $this->bantuan($rumah);
 
         return view('bantuan.progres.form', ['rumah' => $rumah, 'bantuan' => $bantuan, 'progres' => null]);
@@ -52,6 +58,7 @@ class ProgresRenovasiController extends Controller
 
     public function store(Request $request, RumahWarga $rumah)
     {
+        $this->pastikanSurveyorBerwenang($rumah);
         $bantuan = $this->bantuan($rumah);
         $data    = $this->validasi($request);
 
@@ -97,6 +104,7 @@ class ProgresRenovasiController extends Controller
 
     public function edit(RumahWarga $rumah, ProgresRenovasi $progres)
     {
+        $this->pastikanSurveyorBerwenang($rumah);
         $bantuan = $this->bantuan($rumah);
         $this->pastikanMilik($bantuan, $progres);
 
@@ -105,6 +113,7 @@ class ProgresRenovasiController extends Controller
 
     public function update(Request $request, RumahWarga $rumah, ProgresRenovasi $progres)
     {
+        $this->pastikanSurveyorBerwenang($rumah);
         $bantuan = $this->bantuan($rumah);
         $this->pastikanMilik($bantuan, $progres);
         $data = $this->validasi($request);
@@ -160,6 +169,7 @@ class ProgresRenovasiController extends Controller
 
     public function destroy(RumahWarga $rumah, ProgresRenovasi $progres)
     {
+        $this->pastikanSurveyorBerwenang($rumah);
         $bantuan = $this->bantuan($rumah);
         $this->pastikanMilik($bantuan, $progres);
 
@@ -211,6 +221,14 @@ class ProgresRenovasiController extends Controller
         abort_unless($bantuan, 404);
 
         return $bantuan;
+    }
+
+    private function pastikanSurveyorBerwenang(RumahWarga $rumah): void
+    {
+        $user = auth()->user();
+        if ($user?->isSurveyor() && (int) $rumah->surveyor_id !== (int) $user->id) {
+            abort(403, 'Anda hanya dapat mengakses progres renovasi untuk rumah yang ditugaskan kepada Anda.');
+        }
     }
 
     private function pastikanMilik(PenerimaBantuan $bantuan, ProgresRenovasi $progres): void

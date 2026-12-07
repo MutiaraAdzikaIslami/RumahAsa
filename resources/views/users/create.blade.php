@@ -3,6 +3,11 @@
 @php
     $user   = $user ?? null;
     $isEdit = (bool) ($user?->id);
+    $initialKabId = (string) ($selectedKabupatenId ?? old('wilayah_id') ?? '');
+    $kabupatenOptionsJs = $kabupatenList->map(fn ($k) => [
+        'id'   => (string) $k->id,
+        'nama' => (string) $k->nama,
+    ])->values()->all();
 @endphp
 
 @section('title', $isEdit ? 'RumahAsa - Edit User' : 'RumahAsa - Tambah User')
@@ -27,7 +32,17 @@
         </div>
 
         {{-- Form --}}
-        <form method="POST" action="{{ $isEdit ? route('users.update', $user) : route('users.store') }}" class="px-6 py-5 space-y-6" id="form-user">
+        <form method="POST"
+              action="{{ $isEdit ? route('users.update', $user) : route('users.store') }}"
+              class="px-6 py-5 space-y-6"
+              id="form-user"
+              x-data="userFormWilayah({
+                  options: @js($kabupatenOptionsJs),
+                  initialId: @js($initialKabId),
+                  initialRoleId: @js((string) old('role_id', $user?->role_id ?? '')),
+              })"
+              x-init="init()"
+              @submit="handleSubmit($event)">
             @csrf
             @if ($isEdit) @method('PUT') @endif
 
@@ -76,6 +91,8 @@
                     <div>
                         <label for="role_id" class="block text-sm font-semibold text-forest-900">Role <span class="text-red-500">*</span></label>
                         <select id="role_id" name="role_id" required
+                                x-ref="roleSelect"
+                                @change="syncRole()"
                                 class="mt-1.5 block w-full rounded-xl border border-forest-100 bg-white px-3.5 py-2.5 text-sm text-forest-900 focus:border-forest-500 focus:outline-none focus:ring-2 focus:ring-forest-500/20">
                             <option value="" data-kode="">Pilih role</option>
                             @foreach ($roles as $r)
@@ -95,33 +112,91 @@
                 </div>
             </div>
 
-            {{-- ===== Section: Wilayah Tugas (Level Kabupaten/Kota — SCRUM-178) ===== --}}
+            {{-- ===== Section: Wilayah Tugas (1 Combobox Pencarian Terpadu — Master Kemendagri) ===== --}}
             <div class="border-t border-forest-100 pt-5" id="section-wilayah">
                 <div class="flex items-center justify-between gap-2">
                     <h3 class="text-xs font-semibold uppercase tracking-wider text-gold-600">Wilayah Tugas (Kabupaten/Kota)</h3>
-                    <span id="wilayah-badge" class="rounded-full bg-forest-50 px-2.5 py-0.5 text-[11px] font-medium text-forest-700">Pilih role Surveyor untuk mengaktifkan</span>
+                    <span :class="isSurveyor ? 'bg-forest-50 text-forest-700 font-semibold' : 'bg-slate-100 text-slate-600 font-medium'"
+                          class="rounded-full px-2.5 py-0.5 text-[11px]"
+                          x-text="badgeText"></span>
                 </div>
                 <p class="mt-1 text-xs text-forest-500">
-                    Wajib diisi khusus untuk role <strong>Surveyor</strong> pada cakupan <strong>Kabupaten/Kota</strong> (mencakup seluruh Kecamatan, Kelurahan/Desa, RW, dan RT di dalamnya). Role Admin, Verifikator, dan Pimpinan memiliki akses semua wilayah.
+                    Wajib dipilih khusus untuk role <strong>Surveyor</strong> pada tingkat <strong>Kabupaten/Kota</strong> dari daftar master Kemendagri. Role Admin, Verifikator, dan Pimpinan memiliki akses semua wilayah.
                 </p>
 
-                <div class="mt-3 grid gap-3 sm:grid-cols-2">
-                    <div>
-                        <label for="kabupaten_search" class="block text-sm font-semibold text-forest-900">Cari Kabupaten/Kota</label>
-                        <input id="kabupaten_search" type="text" placeholder="Ketik nama kabupaten/kota (mis. Surabaya, Sumenep)..."
-                               class="mt-1.5 block w-full rounded-xl border border-forest-100 bg-white px-3.5 py-2.5 text-sm text-forest-900 placeholder-forest-400 focus:border-forest-500 focus:outline-none focus:ring-2 focus:ring-forest-500/20">
+                <div class="mt-3 relative" @click.away="closeDropdown()">
+                    <label for="wilayah_combobox" class="block text-sm font-semibold text-forest-900">
+                        Kabupaten/Kota Penugasan <span x-show="isSurveyor" class="text-red-500">*</span>
+                    </label>
+
+                    {{-- Hidden input yang benar-benar dikirim ke server (hanya ID valid dari master) --}}
+                    <input type="hidden" name="wilayah_id" :value="isSurveyor ? selectedId : ''" :disabled="!isSurveyor">
+
+                    <div class="relative mt-1.5">
+                        <input
+                            id="wilayah_combobox"
+                            type="text"
+                            autocomplete="off"
+                            :disabled="!isSurveyor"
+                            x-model="query"
+                            @focus="openDropdown()"
+                            @input="onTyping()"
+                            @keydown.escape.prevent="closeDropdown()"
+                            @keydown.arrow-down.prevent="moveHighlight(1)"
+                            @keydown.arrow-up.prevent="moveHighlight(-1)"
+                            @keydown.enter.prevent="selectHighlighted()"
+                            :placeholder="isSurveyor ? 'Cari dan pilih Kabupaten/Kota dari daftar...' : 'Tidak diperlukan untuk role ini'"
+                            :class="!isSurveyor
+                                ? 'bg-forest-50 text-forest-400 cursor-not-allowed border-forest-100'
+                                : (validationError ? 'bg-white text-forest-900 border-red-400 focus:border-red-500 focus:ring-red-500/20' : 'bg-white text-forest-900 border-forest-100 focus:border-forest-500 focus:ring-forest-500/20')"
+                            class="block w-full rounded-xl border py-2.5 pl-3.5 pr-16 text-sm placeholder-forest-400 focus:outline-none focus:ring-2 transition"
+                        >
+                        <div class="absolute inset-y-0 right-2 flex items-center gap-1">
+                            <button type="button"
+                                    x-show="isSurveyor && (selectedId || query)"
+                                    @click="clearSelection()"
+                                    class="p-1 text-slate-400 hover:text-slate-600 rounded-lg"
+                                    title="Hapus pilihan">
+                                <i data-lucide="x" class="h-4 w-4"></i>
+                            </button>
+                            <button type="button"
+                                    :disabled="!isSurveyor"
+                                    @click="toggleDropdown()"
+                                    class="p-1 text-slate-400 hover:text-slate-600 disabled:opacity-40 rounded-lg"
+                                    title="Buka daftar">
+                                <i data-lucide="chevron-down" class="h-4 w-4 transition-transform" :class="open ? 'rotate-180' : ''"></i>
+                            </button>
+                        </div>
                     </div>
 
-                    <div>
-                        <label for="wilayah_id" class="block text-sm font-semibold text-forest-900">Kabupaten/Kota Penugasan <span class="text-red-500">*</span></label>
-                        <select id="wilayah_id" name="wilayah_id"
-                                class="mt-1.5 block w-full rounded-xl border border-forest-100 bg-white px-3.5 py-2.5 text-sm text-forest-900 focus:border-forest-500 focus:outline-none focus:ring-2 focus:ring-forest-500/20">
-                            <option value="">Pilih kabupaten/kota</option>
-                            @foreach ($kabupatenList as $kab)
-                                <option value="{{ $kab->id }}" @selected(($selectedKabupatenId ?? old('wilayah_id')) == $kab->id)>{{ $kab->nama }}</option>
-                            @endforeach
-                        </select>
+                    {{-- Dropdown daftar master Kabupaten/Kota --}}
+                    <div x-show="open && isSurveyor"
+                         x-cloak
+                         class="absolute z-30 mt-1.5 w-full max-h-60 overflow-y-auto rounded-xl border border-forest-100 bg-white shadow-xl py-1">
+                        <template x-if="filteredOptions.length === 0">
+                            <div class="px-4 py-3 text-xs text-slate-500">
+                                Kabupaten/Kota "<span class="font-semibold text-slate-700" x-text="query"></span>" tidak ditemukan pada data master Kemendagri. Pilih dari daftar yang tersedia.
+                            </div>
+                        </template>
+                        <template x-for="(opt, idx) in filteredOptions" :key="opt.id">
+                            <button type="button"
+                                    @click="selectOption(opt)"
+                                    @mouseenter="highlightedIndex = idx"
+                                    :class="[
+                                        String(selectedId) === String(opt.id) ? 'bg-emerald-50 text-forest-900 font-semibold' : 'text-slate-700',
+                                        highlightedIndex === idx ? 'bg-forest-50' : ''
+                                    ]"
+                                    class="w-full px-4 py-2.5 text-left text-sm flex items-center justify-between hover:bg-forest-50 transition">
+                                <span x-text="opt.nama"></span>
+                                <span x-show="String(selectedId) === String(opt.id)" class="text-xs font-bold text-forest-700">Terpilih</span>
+                            </button>
+                        </template>
                     </div>
+
+                    <p x-show="validationError" x-cloak class="mt-1.5 text-xs font-medium text-red-600" x-text="validationError"></p>
+                    <p x-show="isSurveyor && !validationError" class="mt-1 text-xs text-forest-500">
+                        Ketik untuk menyaring lalu klik salah satu Kabupaten/Kota dari daftar (tidak dapat menambahkan kota baru di luar data master).
+                    </p>
                 </div>
             </div>
 
@@ -155,74 +230,127 @@
 
 @push('scripts')
 <script>
-(function() {
-    const roleSelect = document.getElementById('role_id');
-    const wilayahSelect = document.getElementById('wilayah_id');
-    const kabSearch = document.getElementById('kabupaten_search');
-    const wilayahBadge = document.getElementById('wilayah-badge');
+function userFormWilayah({ options, initialId }) {
+    return {
+        options: options || [],
+        selectedId: initialId || '',
+        selectedNama: '',
+        query: '',
+        open: false,
+        highlightedIndex: 0,
+        isSurveyor: false,
+        badgeText: 'Pilih role Surveyor untuk mengaktifkan',
+        validationError: '',
 
-    if (!wilayahSelect) return;
-
-    const allKabOptions = Array.from(wilayahSelect.options)
-        .filter(opt => opt.value !== '')
-        .map(opt => ({ value: opt.value, text: opt.textContent.trim() }));
-
-    function syncWilayahByRole() {
-        if (!roleSelect) return;
-        const selectedOpt = roleSelect.options[roleSelect.selectedIndex];
-        const kode = selectedOpt ? (selectedOpt.dataset.kode || '') : '';
-        const isSurveyor = kode === 'surveyor';
-
-        wilayahSelect.disabled = !isSurveyor;
-        wilayahSelect.required = isSurveyor;
-        if (kabSearch) kabSearch.disabled = !isSurveyor;
-
-        if (!isSurveyor) {
-            wilayahSelect.value = '';
-            wilayahSelect.classList.add('bg-forest-50', 'text-forest-400', 'cursor-not-allowed');
-            wilayahSelect.classList.remove('bg-white', 'text-forest-900');
-            if (kabSearch) {
-                kabSearch.value = '';
-                kabSearch.classList.add('bg-forest-50', 'cursor-not-allowed');
+        init() {
+            if (this.selectedId) {
+                const found = this.options.find(o => String(o.id) === String(this.selectedId));
+                if (found) {
+                    this.selectedNama = found.nama;
+                    this.query = found.nama;
+                }
             }
-            if (wilayahBadge) {
-                wilayahBadge.textContent = kode ? 'Semua wilayah (Non-Surveyor)' : 'Pilih role Surveyor untuk mengaktifkan';
-                wilayahBadge.className = 'rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600';
+            this.syncRole();
+        },
+
+        get filteredOptions() {
+            const q = (this.query || '').trim().toLowerCase();
+            // Jika teks persis sama dengan yang sedang terpilih, tampilkan semua opsi agar mudah ganti
+            if (!q || (this.selectedNama && q === this.selectedNama.toLowerCase())) {
+                return this.options.slice(0, 60);
             }
-        } else {
-            wilayahSelect.classList.remove('bg-forest-50', 'text-forest-400', 'cursor-not-allowed');
-            wilayahSelect.classList.add('bg-white', 'text-forest-900');
-            if (kabSearch) kabSearch.classList.remove('bg-forest-50', 'cursor-not-allowed');
-            if (wilayahBadge) {
-                wilayahBadge.textContent = 'Wajib: Kabupaten/Kota';
-                wilayahBadge.className = 'rounded-full bg-forest-50 px-2.5 py-0.5 text-[11px] font-semibold text-forest-700';
+            return this.options
+                .filter(o => o.nama.toLowerCase().includes(q))
+                .slice(0, 60);
+        },
+
+        syncRole() {
+            const select = this.$refs.roleSelect;
+            const opt = select ? select.options[select.selectedIndex] : null;
+            const kode = opt ? (opt.dataset.kode || '') : '';
+            this.isSurveyor = kode === 'surveyor';
+
+            if (!this.isSurveyor) {
+                this.open = false;
+                this.validationError = '';
+                this.badgeText = kode ? 'Semua wilayah (Non-Surveyor)' : 'Pilih role Surveyor untuk mengaktifkan';
+            } else {
+                this.badgeText = 'Wajib: Kabupaten/Kota';
             }
-        }
-    }
+        },
 
-    if (kabSearch) {
-        kabSearch.addEventListener('input', function() {
-            const q = this.value.trim().toLowerCase();
-            const currentVal = wilayahSelect.value;
-            wilayahSelect.innerHTML = '<option value="">Pilih kabupaten/kota</option>';
+        openDropdown() {
+            if (!this.isSurveyor) return;
+            this.open = true;
+            this.highlightedIndex = 0;
+        },
 
-            allKabOptions
-                .filter(item => !q || item.text.toLowerCase().includes(q) || String(item.value) === String(currentVal))
-                .forEach(item => {
-                    const opt = document.createElement('option');
-                    opt.value = item.value;
-                    opt.textContent = item.text;
-                    if (String(item.value) === String(currentVal)) opt.selected = true;
-                    wilayahSelect.appendChild(opt);
-                });
-        });
-    }
+        toggleDropdown() {
+            if (!this.isSurveyor) return;
+            this.open = !this.open;
+            this.highlightedIndex = 0;
+        },
 
-    if (roleSelect) {
-        roleSelect.addEventListener('change', syncWilayahByRole);
-        syncWilayahByRole();
-    }
-})();
+        closeDropdown() {
+            this.open = false;
+            // Kembalikan teks ke pilihan valid terakhir agar tidak ada teks bebas di luar daftar master
+            if (this.selectedId && this.selectedNama) {
+                this.query = this.selectedNama;
+            } else {
+                this.query = '';
+            }
+        },
+
+        onTyping() {
+            if (!this.isSurveyor) return;
+            this.open = true;
+            this.highlightedIndex = 0;
+            this.validationError = '';
+            // Begitu mengetik teks berbeda dari pilihan sebelumnya, kosongkan selectedId sampai user memilih dari daftar
+            if (this.selectedNama && this.query.trim().toLowerCase() !== this.selectedNama.toLowerCase()) {
+                this.selectedId = '';
+                this.selectedNama = '';
+            }
+        },
+
+        selectOption(opt) {
+            this.selectedId = String(opt.id);
+            this.selectedNama = opt.nama;
+            this.query = opt.nama;
+            this.open = false;
+            this.validationError = '';
+        },
+
+        clearSelection() {
+            this.selectedId = '';
+            this.selectedNama = '';
+            this.query = '';
+            this.validationError = '';
+            this.open = true;
+        },
+
+        moveHighlight(delta) {
+            if (!this.open) this.open = true;
+            const max = this.filteredOptions.length - 1;
+            if (max < 0) return;
+            this.highlightedIndex = Math.max(0, Math.min(max, this.highlightedIndex + delta));
+        },
+
+        selectHighlighted() {
+            if (!this.open || this.filteredOptions.length === 0) return;
+            const item = this.filteredOptions[this.highlightedIndex];
+            if (item) this.selectOption(item);
+        },
+
+        handleSubmit(event) {
+            if (this.isSurveyor && !this.selectedId) {
+                event.preventDefault();
+                this.validationError = 'Pilih Kabupaten/Kota penugasan dari daftar master yang tersedia.';
+                this.open = true;
+            }
+        },
+    };
+}
 </script>
 @endpush
 @endsection

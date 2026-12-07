@@ -25,6 +25,11 @@ class SurveiFotoController extends Controller
      */
     public function store(Request $request, SurveiKomponen $komponen): JsonResponse
     {
+        $rumahSurveyorId = $komponen->survei?->rumah?->surveyor_id;
+        if (auth()->user()?->isSurveyor() && $rumahSurveyorId !== null && (int) $rumahSurveyorId !== (int) auth()->id()) {
+            abort(403, 'Anda hanya dapat mengunggah foto survei pada rumah yang ditugaskan kepada Anda.');
+        }
+
         $request->validate(['file' => 'required|file']);
 
         try {
@@ -72,6 +77,11 @@ class SurveiFotoController extends Controller
      */
     public function destroy(SurveiFoto $foto): JsonResponse
     {
+        $rumahSurveyorId = $foto->surveiKomponen?->survei?->rumah?->surveyor_id;
+        if (auth()->user()?->isSurveyor() && $rumahSurveyorId !== null && (int) $rumahSurveyorId !== (int) auth()->id()) {
+            abort(403, 'Anda hanya dapat menghapus foto survei pada rumah yang ditugaskan kepada Anda.');
+        }
+
         $this->fotoService->hapus($foto->path_file);
         
         $this->auditLogger->catat(

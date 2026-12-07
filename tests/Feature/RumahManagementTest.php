@@ -364,4 +364,62 @@ class RumahManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Rp 1.750.500,50');
     }
+
+    public function test_surveyor_di_kabupaten_sama_hanya_melihat_rumah_tugasnya_sendiri_kecuali_setelah_turnover(): void
+    {
+        $roleSurveyor = Role::where('kode', 'surveyor')->firstOrFail();
+
+        $kabSby = Wilayah::create(['kode' => '3578', 'nama' => 'Kota Surabaya', 'tingkat' => Wilayah::TINGKAT_KABUPATEN_KOTA]);
+        $kabSby->update(['path' => '/' . $kabSby->id]);
+        $kelSby = Wilayah::create(['kode' => '3578011001', 'nama' => 'Kedung Baruk', 'tingkat' => Wilayah::TINGKAT_KELURAHAN, 'parent_id' => $kabSby->id]);
+        $kelSby->update(['path' => $kabSby->path . '/' . $kelSby->id]);
+
+        $dini = User::factory()->create([
+            'nama'                 => 'Dini Rahmawati',
+            'role_id'              => $roleSurveyor->id,
+            'wilayah_id'           => $kabSby->id,
+            'must_change_password' => false,
+            'is_aktif'             => true,
+        ]);
+        $andriawan = User::factory()->create([
+            'nama'                 => 'Andriawan',
+            'role_id'              => $roleSurveyor->id,
+            'wilayah_id'           => $kabSby->id,
+            'must_change_password' => false,
+            'is_aktif'             => true,
+        ]);
+
+        // Admin menugaskan rumah Hanum Mega khusus kepada Dini
+        $this->actingAs($this->admin)->post('/rumah', [
+            'nama_kepala_keluarga' => 'Hanum Mega',
+            'nik'                  => '3578010000000888',
+            'no_kk'                => '3578010000000889',
+            'alamat'               => 'Jl. Kedung Baruk Asri No. 77',
+            'wilayah_id'           => $kelSby->id,
+            'surveyor_id'          => $dini->id,
+            'action'               => 'save',
+        ])->assertRedirect();
+
+        $rumahHanum = RumahWarga::where('nama_kepala_keluarga', 'Hanum Mega')->firstOrFail();
+
+        // Dini bisa melihat di daftar, dashboard, detail rumah, dan form survei
+        $this->actingAs($dini)->get('/rumah')->assertOk()->assertSee('Hanum Mega');
+        $this->actingAs($dini)->get('/dashboard')->assertOk()->assertSee('Hanum Mega');
+        $this->actingAs($dini)->get(route('rumah.show', $rumahHanum))->assertOk();
+        $this->actingAs($dini)->get(route('survei.create', $rumahHanum))->assertOk();
+
+        // Andriawan (meski sama-sama Kota Surabaya) TIDAK boleh melihat atau membuka rumah Dini
+        $this->actingAs($andriawan)->get('/rumah')->assertOk()->assertDontSee('Hanum Mega');
+        $this->actingAs($andriawan)->get('/dashboard')->assertOk()->assertDontSee('Hanum Mega');
+        $this->actingAs($andriawan)->get(route('rumah.show', $rumahHanum))->assertForbidden();
+        $this->actingAs($andriawan)->get(route('survei.create', $rumahHanum))->assertForbidden();
+
+        // Setelah Dini dinonaktifkan dan tugasnya di-turnover ke Andriawan, Andriawan kini berhak mengakses
+        $this->actingAs($this->admin)
+            ->patchJson("/users/{$dini->id}/toggle-aktif", ['replacement_surveyor_id' => $andriawan->id])
+            ->assertOk();
+
+        $this->actingAs($andriawan)->get('/rumah')->assertOk()->assertSee('Hanum Mega');
+        $this->actingAs($andriawan)->get(route('rumah.show', $rumahHanum))->assertOk();
+    }
 }

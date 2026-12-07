@@ -26,8 +26,14 @@ class AturanProgres
 
     public function periksaNilai(PenerimaBantuan $bantuan, int $persentase, string $tanggal, ?int $abaikanId = null): ?string
     {
-        if ($bantuan->tanggal_bantuan && $tanggal < $bantuan->tanggal_bantuan) {
-            return "Tanggal progres tidak boleh sebelum tanggal penyaluran bantuan ({$bantuan->tanggal_bantuan}).";
+        if ($bantuan->tanggal_bantuan) {
+            $tanggalBantuan = $bantuan->tanggal_bantuan instanceof \Carbon\CarbonInterface
+                ? $bantuan->tanggal_bantuan->format('Y-m-d')
+                : substr((string) $bantuan->tanggal_bantuan, 0, 10);
+
+            if ($tanggal < $tanggalBantuan) {
+                return "Tanggal progres tidak boleh sebelum tanggal penyaluran bantuan ({$tanggalBantuan}).";
+            }
         }
 
         $lain = ProgresRenovasi::where('penerima_bantuan_id', $bantuan->id)

@@ -457,4 +457,43 @@ class HeatmapTest extends TestCase
             ->assertJsonStructure(['bounds' => ['south', 'north', 'west', 'east', 'center'], 'focus_label']);
         $this->assertStringContainsString('Kelurahan Sukamaju', (string) $api->json('focus_label'));
     }
+
+    public function test_heatmap_surveyor_hanya_menampilkan_rumah_yang_ditugaskan_kepadanya(): void
+    {
+        $surveyorLain = User::create([
+            'nama' => 'Surveyor Rekan Sekota',
+            'username' => 'surveyor_sekota_'.uniqid(),
+            'email' => 'surveyor_sekota_'.uniqid().'@test.local',
+            'password' => bcrypt('password123'),
+            'role_id' => $this->roleSurveyor->id,
+            'wilayah_id' => $this->kelurahan1->id,
+            'must_change_password' => false,
+            'is_aktif' => true,
+        ]);
+
+        // Rumah milik surveyor utama
+        $this->createRumah([
+            'wilayah_id' => $this->kelurahan1->id,
+            'surveyor_id' => $this->surveyor->id,
+            'status' => 'Diajukan',
+            'latitude' => -7.251,
+            'longitude' => 112.751,
+        ]);
+
+        // Rumah milik surveyor lain di wilayah yang sama persis
+        $this->createRumah([
+            'wilayah_id' => $this->kelurahan1->id,
+            'surveyor_id' => $surveyorLain->id,
+            'status' => 'Diajukan',
+            'latitude' => -7.299,
+            'longitude' => 112.799,
+        ]);
+
+        $res = $this->actingAs($this->surveyor)->getJson(route('heatmap.data'));
+        $res->assertOk();
+        $points = collect($res->json('layers.sedang_disurvei'));
+
+        $this->assertTrue($points->contains(fn ($p) => round($p['lat'], 3) === -7.251));
+        $this->assertFalse($points->contains(fn ($p) => round($p['lat'], 3) === -7.299));
+    }
 }

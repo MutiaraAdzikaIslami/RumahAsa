@@ -5,13 +5,11 @@
 @section('content')
 @php
     $wilayahPath = $user->wilayah?->path;
-    $surveyorRumahQuery = \App\Models\RumahWarga::with(['wilayah.parent.parent.parent', 'survei.komponenSurvei', 'penerimaBantuan.progres']);
+    $surveyorRumahQuery = \App\Models\RumahWarga::with(['wilayah.parent.parent.parent', 'survei.komponenSurvei', 'penerimaBantuan.progres'])
+        ->where('surveyor_id', $user->id);
     if ($wilayahPath) {
-        $surveyorRumahQuery->where(function ($q) use ($wilayahPath, $user) {
-            $q->where('surveyor_id', $user->id)
-              ->orWhereHas('wilayah', function ($qw) use ($wilayahPath) {
-                  $qw->where('path', $wilayahPath)->orWhere('path', 'like', $wilayahPath . '/%');
-              });
+        $surveyorRumahQuery->whereHas('wilayah', function ($qw) use ($wilayahPath) {
+            $qw->where('path', $wilayahPath)->orWhere('path', 'like', $wilayahPath . '/%');
         });
     }
 
