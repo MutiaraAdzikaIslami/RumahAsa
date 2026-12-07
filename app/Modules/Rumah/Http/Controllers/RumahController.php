@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\Wilayah;
 use App\Modules\Core\Services\AuditLogger;
 use App\Modules\Core\Services\NikEncryptor;
+use App\Support\NominalFormatter;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Validation\ValidationException;
@@ -346,6 +347,10 @@ class RumahController extends Controller
 
     public function store(Request $request)
     {
+        if ($request->has('penghasilan')) {
+            $request->merge(['penghasilan' => NominalFormatter::parse($request->input('penghasilan'))]);
+        }
+
         $isDraft = $request->input('action') === 'draft';
 
         $rules = [
@@ -355,7 +360,7 @@ class RumahController extends Controller
             'jumlah_anggota'        => 'nullable|integer|min:1',
             'luas_rumah'            => 'nullable|numeric|min:0',
             'pekerjaan'             => 'nullable|string|max:100',
-            'penghasilan'           => 'nullable|integer|min:0',
+            'penghasilan'           => 'nullable|numeric|min:0',
             'status_kepemilikan'    => 'nullable|in:milik_sendiri,sewa,menumpang,lainnya',
             'alamat'                => $isDraft ? 'nullable|string' : 'required|string',
             'wilayah_id'            => $isDraft ? 'nullable' : 'required_without:kelurahan_id|nullable|exists:wilayah,id',
@@ -512,6 +517,10 @@ class RumahController extends Controller
 
     public function update(Request $request, RumahWarga $rumah)
     {
+        if ($request->has('penghasilan')) {
+            $request->merge(['penghasilan' => NominalFormatter::parse($request->input('penghasilan'))]);
+        }
+
         $isDraft = $request->input('action') === 'draft';
 
         $rules = [
@@ -521,7 +530,7 @@ class RumahController extends Controller
             'jumlah_anggota'        => 'nullable|integer|min:1',
             'luas_rumah'            => 'nullable|numeric|min:0',
             'pekerjaan'             => 'nullable|string|max:100',
-            'penghasilan'           => 'nullable|integer|min:0',
+            'penghasilan'           => 'nullable|numeric|min:0',
             'status_kepemilikan'    => 'nullable|in:milik_sendiri,sewa,menumpang,lainnya',
             'alamat'                => $isDraft ? 'nullable|string' : 'required|string',
             'wilayah_id'            => $isDraft ? 'nullable' : 'required_without:kelurahan_id|nullable|exists:wilayah,id',

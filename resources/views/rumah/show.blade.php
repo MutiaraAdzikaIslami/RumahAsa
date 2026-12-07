@@ -88,7 +88,7 @@
             </div>
             <div>
                 <p class="text-slate-500 text-xs">Penghasilan</p>
-                <p>{{ $rumah->penghasilan ? 'Rp ' . number_format($rumah->penghasilan) : '-' }}</p>
+                <p>{{ $rumah->penghasilan !== null ? \App\Support\NominalFormatter::format($rumah->penghasilan, true) : '-' }}</p>
             </div>
             <div>
                 <p class="text-slate-500 text-xs">Status Kepemilikan</p>

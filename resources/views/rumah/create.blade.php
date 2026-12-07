@@ -43,7 +43,13 @@
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">Penghasilan (Rp/bulan)</label>
-                    <input type="number" name="penghasilan" value="{{ old('penghasilan') }}" min="0" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Mis. 1500000">
+                    <x-nominal-input
+                        name="penghasilan"
+                        :value="old('penghasilan')"
+                        placeholder="Mis. 1.500.000 atau 1.500.000,50"
+                        variant="floating"
+                        input-class="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg text-sm font-mono"
+                    />
                 </div>
                 <div>
                     <label class="block text-sm font-medium text-slate-700 mb-1">Status Kepemilikan</label>

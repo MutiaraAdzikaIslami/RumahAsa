@@ -46,9 +46,9 @@
             @forelse ($rekapSumber as $sumber => $data)
                 <tr>
                     <td><strong>{{ $sumber }}</strong></td>
-                    <td>Rp {{ number_format($data['nominal'], 0, ',', '.') }}</td>
+                    <td>{{ \App\Support\NominalFormatter::format($data['nominal'], true) }}</td>
                     <td>{{ $data['jumlah'] }} rumah</td>
-                    <td>Rp {{ number_format($data['rata_rata'], 0, ',', '.') }}</td>
+                    <td>{{ \App\Support\NominalFormatter::format($data['rata_rata'], true) }}</td>
                 </tr>
             @empty
                 <tr>
@@ -57,9 +57,9 @@
             @endforelse
             <tr class="total-row">
                 <td>Total Keseluruhan</td>
-                <td>Rp {{ number_format($totalNominal, 0, ',', '.') }}</td>
+                <td>{{ \App\Support\NominalFormatter::format($totalNominal, true) }}</td>
                 <td>{{ $totalPenerima }} rumah</td>
-                <td>Rp {{ $totalPenerima > 0 ? number_format($totalNominal / $totalPenerima, 0, ',', '.') : 0 }}</td>
+                <td>{{ $totalPenerima > 0 ? \App\Support\NominalFormatter::format($totalNominal / $totalPenerima, true) : 'Rp 0' }}</td>
             </tr>
         </tbody>
     </table>
@@ -92,7 +92,7 @@
                     <td>{{ $b->jenis_bantuan }}</td>
                     <td>{{ $b->sumber_program ?: 'APBD' }}</td>
                     <td>{{ $rm?->status ?? '-' }}</td>
-                    <td>Rp {{ number_format($b->nominal, 0, ',', '.') }}</td>
+                    <td>{{ \App\Support\NominalFormatter::format($b->nominal, true) }}</td>
                     <td>{{ $b->tanggal_bantuan ? \Carbon\Carbon::parse($b->tanggal_bantuan)->format('d M Y') : '-' }}</td>
                 </tr>
             @empty

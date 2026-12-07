@@ -33,7 +33,7 @@ class RumahWarga extends Model
         'luas_rumah'     => 'decimal:2',
         'latitude'       => 'decimal:7',
         'longitude'      => 'decimal:7',
-        'penghasilan'    => 'integer',
+        'penghasilan'    => 'decimal:2',
         'jumlah_anggota' => 'integer',
     ];
 

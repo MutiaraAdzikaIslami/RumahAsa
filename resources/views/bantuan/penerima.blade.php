@@ -95,7 +95,7 @@
                             Bantuan Tercatat ({{ $bantuan->sumber_program ?: 'APBD' }})
                         </span>
                         <p class="text-xs font-extrabold text-slate-900 mt-1.5">
-                            Rp {{ number_format((float) $bantuan->nominal, 0, ',', '.') }}
+                            {{ \App\Support\NominalFormatter::format($bantuan->nominal, true) }}
                         </p>
                         <p class="text-[11px] text-slate-400 font-mono mt-0.5">{{ $bantuan->nomor_sk }}</p>
                     </div>
@@ -203,7 +203,7 @@
                 </div>
                 <div>
                     <span class="text-slate-400 block">Nominal Bantuan</span>
-                    <span class="font-extrabold text-slate-900 mt-0.5 block">Rp {{ number_format((float) $bantuan->nominal, 0, ',', '.') }}</span>
+                    <span class="font-extrabold text-slate-900 mt-0.5 block">{{ \App\Support\NominalFormatter::format($bantuan->nominal, true) }}</span>
                 </div>
                 <div>
                     <span class="text-slate-400 block">Sumber Program</span>
@@ -425,12 +425,15 @@
 
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1.5">Nominal Bantuan <span class="text-rose-600">*</span></label>
-                            <div class="flex items-center rounded-xl border border-slate-200 overflow-hidden focus-within:ring-2 focus-within:ring-forest/20 focus-within:border-forest bg-white">
-                                <span class="px-3.5 py-2.5 bg-slate-50 border-r border-slate-200 text-xs font-bold text-slate-600">Rp</span>
-                                <input type="number" name="nominal" min="0" step="1000" value="{{ old('nominal', 20000000) }}" required
-                                       placeholder="0"
-                                       class="w-full px-3.5 py-2.5 text-xs bg-white text-slate-800 focus:outline-none">
-                            </div>
+                            <x-nominal-input
+                                name="nominal"
+                                :value="old('nominal', 20000000)"
+                                :required="true"
+                                placeholder="Contoh: 20.000.000 atau 20.000.000,50"
+                                variant="addon"
+                                input-class="w-full px-3.5 py-2.5 text-xs bg-white text-slate-800 focus:outline-none font-mono"
+                            />
+                            <p class="mt-1 text-[11px] text-slate-400">Format otomatis pemisah ribuan; gunakan koma (,) untuk desimal.</p>
                         </div>
 
                         <div>

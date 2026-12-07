@@ -342,4 +342,26 @@ class RumahManagementTest extends TestCase
             'surveyor_id'          => $surveyorSby->id,
         ]);
     }
+
+    public function test_penghasilan_rumah_mendukung_format_desimal_indonesia(): void
+    {
+        $this->actingAs($this->admin)->post('/rumah', [
+            'nama_kepala_keluarga' => 'Warga Penghasilan Desimal',
+            'nik'                  => '3515120000000201',
+            'no_kk'                => '3515120000000202',
+            'penghasilan'          => '1.750.500,50',
+            'alamat'               => 'Jl. Desimal No. 1',
+            'wilayah_id'           => $this->rt->id,
+            'surveyor_id'          => $this->surveyor->id,
+            'action'               => 'save',
+        ])->assertRedirect();
+
+        $rumah = RumahWarga::where('nama_kepala_keluarga', 'Warga Penghasilan Desimal')->firstOrFail();
+        $this->assertEquals('1750500.50', $rumah->penghasilan);
+
+        $this->actingAs($this->admin)
+            ->get(route('rumah.show', $rumah))
+            ->assertOk()
+            ->assertSee('Rp 1.750.500,50');
+    }
 }

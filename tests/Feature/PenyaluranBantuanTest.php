@@ -101,4 +101,56 @@ class PenyaluranBantuanTest extends TestCase
 
         $this->assertDatabaseCount('penerima_bantuan', 0);
     }
+
+    public function test_input_nominal_format_desimal_dan_ribuan_indonesia_tersimpan_presisi(): void
+    {
+        $verifikator = $this->buatUser('verifikator');
+
+        // 1. Format Indonesia dengan pemisah ribuan dan desimal koma
+        $rumah1 = $this->buatRumah('Penerima Bantuan');
+        $this->actingAs($verifikator)
+            ->post("/bantuan/{$rumah1->id}/salurkan", array_merge($this->dataValid(), [
+                'nominal'  => '20.500.000,75',
+                'nomor_sk' => 'SK/DESIMAL/001',
+            ]))
+            ->assertRedirect(route('bantuan.index'));
+
+        $bantuan1 = $rumah1->fresh()->penerimaBantuan;
+        $this->assertEquals('20500000.75', $bantuan1->nominal);
+
+        // Pastikan tampilan menampilkan format desimal yang konsisten
+        $this->actingAs($verifikator)
+            ->get(route('bantuan.penerima.show', $rumah1))
+            ->assertOk()
+            ->assertSee('Rp 20.500.000,75');
+
+        // 2. Format ribuan tanpa desimal (bilangan bulat)
+        $rumah2 = $this->buatRumah('Penerima Bantuan');
+        $this->actingAs($verifikator)
+            ->post("/bantuan/{$rumah2->id}/salurkan", array_merge($this->dataValid(), [
+                'nominal'  => '15.000.000',
+                'nomor_sk' => 'SK/BULAT/002',
+            ]))
+            ->assertRedirect(route('bantuan.index'));
+        $this->assertEquals('15000000.00', $rumah2->fresh()->penerimaBantuan->nominal);
+
+        // 3. Nilai nol tetap valid
+        $rumah3 = $this->buatRumah('Penerima Bantuan');
+        $this->actingAs($verifikator)
+            ->post("/bantuan/{$rumah3->id}/salurkan", array_merge($this->dataValid(), [
+                'nominal'  => '0',
+                'nomor_sk' => 'SK/NOL/003',
+            ]))
+            ->assertRedirect(route('bantuan.index'));
+        $this->assertEquals('0.00', $rumah3->fresh()->penerimaBantuan->nominal);
+
+        // 4. Nilai tidak valid ditolak
+        $rumah4 = $this->buatRumah('Penerima Bantuan');
+        $this->actingAs($verifikator)
+            ->post("/bantuan/{$rumah4->id}/salurkan", array_merge($this->dataValid(), [
+                'nominal'  => 'abc-invalid',
+                'nomor_sk' => 'SK/INVALID/004',
+            ]))
+            ->assertSessionHasErrors('nominal');
+    }
 }

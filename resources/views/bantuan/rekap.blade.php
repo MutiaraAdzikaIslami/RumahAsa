@@ -107,13 +107,13 @@
                                 </span>
                             </td>
                             <td class="py-4 px-4 font-extrabold text-slate-900 text-sm">
-                                Rp{{ number_format($data['nominal'], 0, ',', '.') }}
+                                {{ \App\Support\NominalFormatter::format($data['nominal'], true, 'Rp') }}
                             </td>
                             <td class="py-4 px-4 text-slate-600 font-medium">
                                 {{ $data['jumlah'] }} rumah
                             </td>
                             <td class="py-4 px-6 text-slate-600 font-medium">
-                                Rp{{ number_format($data['rata_rata'] ?? ($data['jumlah'] > 0 ? $data['nominal'] / $data['jumlah'] : 0), 0, ',', '.') }}
+                                {{ \App\Support\NominalFormatter::format($data['rata_rata'] ?? ($data['jumlah'] > 0 ? $data['nominal'] / $data['jumlah'] : 0), true, 'Rp') }}
                             </td>
                         </tr>
                     @empty
@@ -125,9 +125,9 @@
                 <tfoot class="bg-emerald-50/70 border-t border-emerald-100 font-extrabold text-slate-900 text-xs">
                     <tr>
                         <td class="py-4 px-6">{{ $labelPeriodeTotal }}</td>
-                        <td class="py-4 px-4 text-sm text-forest">Rp{{ number_format($totalNominal, 0, ',', '.') }}</td>
+                        <td class="py-4 px-4 text-sm text-forest">{{ \App\Support\NominalFormatter::format($totalNominal, true, 'Rp') }}</td>
                         <td class="py-4 px-4">{{ $totalPenerima }} rumah</td>
-                        <td class="py-4 px-6">Rp{{ $totalPenerima > 0 ? number_format($totalNominal / $totalPenerima, 0, ',', '.') : 0 }}</td>
+                        <td class="py-4 px-6">{{ $totalPenerima > 0 ? \App\Support\NominalFormatter::format($totalNominal / $totalPenerima, true, 'Rp') : 'Rp0' }}</td>
                     </tr>
                 </tfoot>
             </table>
@@ -230,7 +230,7 @@
                                 @endif
                             </td>
                             <td class="py-4 px-4 font-extrabold text-slate-900 whitespace-nowrap">
-                                Rp{{ number_format($b->nominal, 0, ',', '.') }}
+                                {{ \App\Support\NominalFormatter::format($b->nominal, true, 'Rp') }}
                             </td>
                             <td class="py-4 px-6 text-slate-500 whitespace-nowrap">
                                 {{ $tglBantuanStr }}
