@@ -44,31 +44,63 @@ class BantuanIndexTest extends TestCase
         $this->get('/bantuan')->assertRedirect('/login');
     }
 
-    public function test_nik_ditampilkan_tersamar_untuk_non_pimpinan_dan_penuh_untuk_pimpinan(): void
+    public function test_nik_penuh_untuk_admin_verifikator_pimpinan_dan_tersamar_khusus_surveyor(): void
     {
         $rumah = $this->buatRumah('Penerima Bantuan', 'Budi Penerima');
+        $admin       = $this->buatUser('admin');
+        $verifikator = $this->buatUser('verifikator');
+        $pimpinan    = $this->buatUser('pimpinan');
+        $surveyor    = $rumah->surveyor;
 
-        // Verifikator & Admin tetap melihat NIK tersamar pada daftar penerima (tidak berubah)
-        $this->actingAs($this->buatUser('verifikator'))
-            ->get('/bantuan')
+        // Policy: Admin, Verifikator, dan Pimpinan boleh melihat NIK penuh; hanya Surveyor yang disensor
+        $this->assertTrue($admin->can('lihatNikPenuh', \App\Models\RumahWarga::class));
+        $this->assertTrue($verifikator->can('lihatNikPenuh', \App\Models\RumahWarga::class));
+        $this->assertTrue($pimpinan->can('lihatNikPenuh', \App\Models\RumahWarga::class));
+        $this->assertFalse($surveyor->can('lihatNikPenuh', \App\Models\RumahWarga::class));
+
+        // Admin, Verifikator, dan Pimpinan melihat NIK penuh pada Daftar & Detail Penerima Bantuan
+        foreach ([$admin, $verifikator, $pimpinan] as $privilegedUser) {
+            $this->actingAs($privilegedUser)
+                ->get('/bantuan')
+                ->assertOk()
+                ->assertSee('3578010101900001')
+                ->assertDontSee('357801******0001');
+
+            $this->actingAs($privilegedUser)
+                ->get(route('bantuan.penerima.show', $rumah))
+                ->assertOk()
+                ->assertSee('3578010101900001')
+                ->assertDontSee('357801******0001');
+        }
+
+        // Verifikator juga melihat NIK penuh pada Data Rumah, Detail Rumah, dan Form Catat Bantuan
+        $this->actingAs($verifikator)
+            ->get('/rumah')
+            ->assertOk()
+            ->assertSee('3578010101900001');
+
+        $this->actingAs($verifikator)
+            ->get(route('rumah.show', $rumah))
+            ->assertOk()
+            ->assertSee('3578010101900001');
+
+        $this->actingAs($verifikator)
+            ->get(route('bantuan.salurkan.create', $rumah))
+            ->assertOk()
+            ->assertSee('3578010101900001');
+
+        // Hanya Surveyor yang melihat NIK tersamar (disensor) pada Data Rumah & Detail Rumah
+        $this->actingAs($surveyor)
+            ->get('/rumah')
             ->assertOk()
             ->assertSee('357801******0001')
             ->assertDontSee('3578010101900001');
 
-        // Pimpinan diizinkan melihat NIK penuh (SCRUM-194)
-        $pimpinan = $this->buatUser('pimpinan');
-        $this->assertTrue($pimpinan->can('lihatNikPenuh', \App\Models\RumahWarga::class));
-        $this->assertFalse($this->buatUser('surveyor')->can('lihatNikPenuh', \App\Models\RumahWarga::class));
-
-        $this->actingAs($pimpinan)
-            ->get('/bantuan')
+        $this->actingAs($surveyor)
+            ->get(route('rumah.show', $rumah))
             ->assertOk()
-            ->assertSee('3578010101900001');
-
-        $this->actingAs($pimpinan)
-            ->get(route('bantuan.penerima.show', $rumah))
-            ->assertOk()
-            ->assertSee('3578010101900001');
+            ->assertSee('357801******0001')
+            ->assertDontSee('3578010101900001');
     }
 
     public function test_pencarian_menyaring_nama(): void
@@ -245,12 +277,14 @@ class BantuanIndexTest extends TestCase
             ->assertDontSee('href="' . route('bantuan.show', $rumah) . '"', false)
             ->assertDontSee('href="' . route('rumah.show', $rumah) . '"', false);
 
-        // Role lain (Verifikator) pada rekap dana tetap tersamar
-        $this->actingAs($this->buatUser('verifikator'))
-            ->get('/bantuan/rekap-dana?tahun=2026&triwulan=2')
-            ->assertOk()
-            ->assertSee($rumah->nikTersamar())
-            ->assertDontSee($rumah->nikPenuh());
+        // Verifikator & Admin pada rekap dana juga melihat NIK penuh sesuai RBAC
+        foreach ([$this->buatUser('verifikator'), $this->buatUser('admin')] as $privUser) {
+            $this->actingAs($privUser)
+                ->get('/bantuan/rekap-dana?tahun=2026&triwulan=2')
+                ->assertOk()
+                ->assertSee($rumah->nikPenuh())
+                ->assertDontSee($rumah->nikTersamar());
+        }
 
         // Pimpinan tidak dapat membuka halaman detail rumah secara langsung (FR-29 / SCRUM-155)
         $this->actingAs($pimpinan)

@@ -174,11 +174,13 @@ class RumahController extends Controller
             );
         }
 
+        $showFullNik = $user->can('lihatNikPenuh', RumahWarga::class);
+
         $headings = [
             'No',
             'Kode Registrasi',
             'Nama Kepala Keluarga',
-            'NIK (Tersamar)',
+            $showFullNik ? 'NIK' : 'NIK (Tersamar)',
             'Alamat Lengkap',
             'Wilayah',
             'Status Alur',
@@ -192,7 +194,7 @@ class RumahController extends Controller
                 $idx + 1,
                 $r->kode_registrasi,
                 $r->nama_kepala_keluarga ?? '-',
-                $r->nik_enc ? $r->nikTersamar() : '-',
+                $r->nik_enc ? $r->nikUntuk($user) : '-',
                 $r->alamatLengkap(),
                 $r->wilayahSingkat(),
                 $r->statusAlur(),

@@ -21,13 +21,14 @@
         <p class="subtitle">Dicetak pada {{ now()->translatedFormat('d F Y, H:i') }} WIB &middot; Oleh {{ auth()->user()?->nama }} ({{ auth()->user()?->role?->nama }})</p>
     </div>
 
+    @php $showFullNik = (bool) auth()->user()?->can('lihatNikPenuh', \App\Models\RumahWarga::class); @endphp
     <table>
         <thead>
             <tr>
                 <th>No</th>
                 <th>Kode Registrasi</th>
                 <th>Nama Kepala Keluarga</th>
-                <th>NIK (Tersamar)</th>
+                <th>{{ $showFullNik ? 'NIK' : 'NIK (Tersamar)' }}</th>
                 <th>Alamat Lengkap</th>
                 <th>Wilayah</th>
                 <th>Status Alur</th>
@@ -41,7 +42,7 @@
                     <td>{{ $idx + 1 }}</td>
                     <td>{{ $r->kode_registrasi }}</td>
                     <td><strong>{{ $r->nama_kepala_keluarga }}</strong></td>
-                    <td>{{ $r->nik_enc ? $r->nikTersamar() : '-' }}</td>
+                    <td>{{ $r->nik_enc ? $r->nikUntuk(auth()->user()) : '-' }}</td>
                     <td>{{ $r->alamatLengkap() }}</td>
                     <td>{{ $r->wilayahSingkat() }}</td>
                     <td>{{ $r->statusAlur() }}</td>
@@ -57,7 +58,11 @@
     </table>
 
     <div class="footer">
-        Dokumen resmi RumahAsa &middot; Sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP), NIK warga ditampilkan dalam format tersamar dan aktivitas ekspor ini tercatat di dalam Audit Log sistem.
+        @if ($showFullNik)
+            Dokumen resmi RumahAsa &middot; NIK ditampilkan penuh sesuai hak akses role dan aktivitas ekspor ini tercatat di dalam Audit Log sistem.
+        @else
+            Dokumen resmi RumahAsa &middot; Sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP), NIK warga ditampilkan dalam format tersamar dan aktivitas ekspor ini tercatat di dalam Audit Log sistem.
+        @endif
     </div>
 </body>
 </html>

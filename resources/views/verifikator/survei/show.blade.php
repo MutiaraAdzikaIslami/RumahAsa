@@ -76,7 +76,7 @@
                 <span class="text-[11px] font-medium text-slate-400 block mb-0.5">Nama Pemilik</span>
                 <h2 class="text-xl font-bold text-slate-900 leading-tight">{{ $rumah->nama_kepala_keluarga ?? '-' }}</h2>
                 <p class="text-xs text-slate-500 mt-0.5">
-                    NIK {{ $rumah->nik_enc ? $rumah->nikTersamar() : '-' }} • {{ $rumah->jumlah_anggota ?? 0 }} anggota keluarga
+                    NIK {{ $rumah->nik_enc ? $rumah->nikUntuk(auth()->user()) : '-' }} • {{ $rumah->jumlah_anggota ?? 0 }} anggota keluarga
                 </p>
             </div>
         </div>

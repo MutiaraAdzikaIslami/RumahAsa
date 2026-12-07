@@ -147,20 +147,26 @@ class RumahWarga extends Model
     }
 
     /**
-     * SCRUM-196: Tampilkan NIK penuh khusus untuk Pimpinan pada halaman & ekspor laporan,
-     * sementara role lain tetap mengikuti tampilan NIK tersamar.
+     * Tampilkan NIK sesuai RBAC:
+     * - Admin, Verifikator, dan Pimpinan melihat NIK penuh.
+     * - Hanya Surveyor yang melihat NIK tersamar.
      */
-    public function nikUntukTampilanLaporan(?User $user = null): string
+    public function nikUntuk(?User $user = null): string
     {
         if (!$this->nik_enc) {
             return '-';
         }
 
-        if ($user?->isPimpinan()) {
+        if ($user && ($user->isAdmin() || $user->isVerifikator() || $user->isPimpinan())) {
             return $this->nikPenuh();
         }
 
         return $this->nikTersamar();
+    }
+
+    public function nikUntukTampilanLaporan(?User $user = null): string
+    {
+        return $this->nikUntuk($user);
     }
 
     public function noKkTersamar(): string

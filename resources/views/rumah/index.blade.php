@@ -153,11 +153,7 @@
                                         ID {{ $r->kode_registrasi }}
                                         @if ($r->nik_enc)
                                             &middot;
-                                            @can('view-audit-log')
-                                                {{ app(\App\Modules\Core\Services\NikEncryptor::class)->decryptNik($r->nik_enc) }}
-                                            @else
-                                                {{ app(\App\Modules\Core\Services\NikEncryptor::class)->tersamar($r->nik_enc) }}
-                                            @endcan
+                                            {{ $r->nikUntuk(auth()->user()) }}
                                         @endif
                                     </p>
                                 </td>
@@ -292,7 +288,11 @@
 
                 <div class="flex items-center gap-2.5 text-xs text-forest bg-emerald-50/80 border border-emerald-200/70 rounded-xl px-4 py-3">
                     <i data-lucide="shield-check" class="w-4 h-4 flex-shrink-0"></i>
-                    <span>NIK pada hasil ekspor ditampilkan tersamar. Aktivitas ini tercatat di audit log.</span>
+                    @if (auth()->user()?->can('lihatNikPenuh', \App\Models\RumahWarga::class))
+                        <span>NIK ditampilkan penuh sesuai hak akses role Anda. Aktivitas ekspor ini tercatat di audit log.</span>
+                    @else
+                        <span>NIK pada hasil ekspor ditampilkan tersamar. Aktivitas ini tercatat di audit log.</span>
+                    @endif
                 </div>
 
                 <div class="flex items-center justify-end gap-2.5 pt-1">

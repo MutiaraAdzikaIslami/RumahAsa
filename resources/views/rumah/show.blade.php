@@ -54,11 +54,7 @@
                 <p class="text-slate-500 text-xs">NIK</p>
                 <p class="font-mono">
                     @if ($rumah->nik_enc)
-                        @can('view-audit-log')
-                            {{ app(\App\Modules\Core\Services\NikEncryptor::class)->decryptNik($rumah->nik_enc) }}
-                        @else
-                            {{ app(\App\Modules\Core\Services\NikEncryptor::class)->tersamar($rumah->nik_enc) }}
-                        @endcan
+                        {{ $rumah->nikUntuk(auth()->user()) }}
                     @else
                         -
                     @endif

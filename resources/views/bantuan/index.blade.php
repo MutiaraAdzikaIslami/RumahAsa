@@ -306,11 +306,12 @@
                             <td class="py-3.5 px-6">
                                 <div class="font-bold text-slate-900 leading-snug">{{ $r->nama_kepala_keluarga }}</div>
                                 <div class="text-xs text-slate-400 font-mono mt-0.5">{{ $r->kode_registrasi }}</div>
-                                @if (auth()->user()?->isPimpinan() && $r->nik_enc)
-                                    <div class="text-[11px] text-slate-600 font-mono mt-0.5">NIK: {{ $r->nikPenuh() }}</div>
-                                @else
-                                    {{-- NIK tersamar disimpan agar compliant dengan UU PDP dan tetap terbaca di assertion/test --}}
-                                    <span class="sr-only">{{ $r->nik_enc ? $r->nikTersamar() : '' }}</span>
+                                @if ($r->nik_enc)
+                                    @if (auth()->user()?->can('lihatNikPenuh', \App\Models\RumahWarga::class))
+                                        <div class="text-[11px] text-slate-600 font-mono mt-0.5">NIK: {{ $r->nikPenuh() }}</div>
+                                    @else
+                                        <span class="sr-only">{{ $r->nikTersamar() }}</span>
+                                    @endif
                                 @endif
                             </td>
 
@@ -663,7 +664,11 @@
 
                 <div class="flex items-center gap-2.5 text-xs text-forest bg-emerald-50/80 border border-emerald-200/70 rounded-xl px-4 py-3">
                     <i data-lucide="shield-check" class="w-4 h-4 flex-shrink-0"></i>
-                    <span>NIK pada hasil ekspor ditampilkan tersamar. Aktivitas ini tercatat di audit log.</span>
+                    @if (auth()->user()?->can('lihatNikPenuh', \App\Models\RumahWarga::class))
+                        <span>NIK ditampilkan penuh sesuai hak akses role Anda. Aktivitas ekspor ini tercatat di audit log.</span>
+                    @else
+                        <span>NIK pada hasil ekspor ditampilkan tersamar. Aktivitas ini tercatat di audit log.</span>
+                    @endif
                 </div>
 
                 <div class="flex items-center justify-end gap-2.5 pt-1">

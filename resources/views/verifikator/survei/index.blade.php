@@ -135,7 +135,7 @@
                                     <div class="font-semibold text-slate-900">{{ $item->nama_kepala_keluarga ?? '-' }}</div>
                                     <div class="text-xs text-slate-500 font-mono mt-0.5">
                                         @if ($item->nik_enc)
-                                            {{ $item->nikTersamar() }}
+                                            {{ $item->nikUntuk(auth()->user()) }}
                                         @else
                                             <span class="text-slate-400 italic">NIK belum diisi</span>
                                         @endif

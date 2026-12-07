@@ -206,8 +206,8 @@
                             <td class="py-4 px-4 font-bold text-slate-900">
                                 {{ $rm?->nama_kepala_keluarga ?? '-' }}
                             </td>
-                            <td class="py-4 px-4 font-mono {{ auth()->user()?->isPimpinan() ? 'text-slate-800 font-semibold' : 'text-slate-500' }}">
-                                {{ $rm && $rm->nik_enc ? $rm->nikUntukTampilanLaporan(auth()->user()) : '-' }}
+                            <td class="py-4 px-4 font-mono {{ auth()->user()?->can('lihatNikPenuh', \App\Models\RumahWarga::class) ? 'text-slate-800 font-semibold' : 'text-slate-500' }}">
+                                {{ $rm && $rm->nik_enc ? $rm->nikUntuk(auth()->user()) : '-' }}
                             </td>
                             <td class="py-4 px-4 text-slate-600">
                                 {{ $rm ? $rm->wilayahSingkat() : '-' }}
@@ -331,8 +331,8 @@
 
             <div class="flex items-center gap-2.5 text-xs text-forest bg-emerald-50/80 border border-emerald-200/70 rounded-xl px-4 py-3">
                 <i data-lucide="shield-check" class="w-4 h-4 flex-shrink-0"></i>
-                @if (auth()->user()?->isPimpinan())
-                    <span>NIK ditampilkan penuh sesuai hak akses Pimpinan. Aktivitas ekspor ini tercatat di audit log.</span>
+                @if (auth()->user()?->can('lihatNikPenuh', \App\Models\RumahWarga::class))
+                    <span>NIK ditampilkan penuh sesuai hak akses role Anda. Aktivitas ekspor ini tercatat di audit log.</span>
                 @else
                     <span>NIK pada hasil ekspor ditampilkan tersamar. Aktivitas ini tercatat di audit log.</span>
                 @endif

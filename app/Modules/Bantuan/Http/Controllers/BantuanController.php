@@ -77,11 +77,14 @@ class BantuanController extends Controller
             );
         }
 
+        $user = $request->user();
+        $showFullNik = (bool) $user?->can('lihatNikPenuh', RumahWarga::class);
+
         $headings = [
             'No',
             'Kode Registrasi',
             'Nama Pemilik',
-            'NIK (Tersamar)',
+            $showFullNik ? 'NIK' : 'NIK (Tersamar)',
             'Alamat Lengkap',
             'Wilayah',
             'Tanggal Penetapan',
@@ -104,7 +107,7 @@ class BantuanController extends Controller
                 $idx + 1,
                 $r->kode_registrasi,
                 $r->nama_kepala_keluarga,
-                $r->nik_enc ? $r->nikTersamar() : '-',
+                $r->nik_enc ? $r->nikUntuk($user) : '-',
                 $r->alamatLengkap(),
                 $r->wilayahSingkat(),
                 $tglPenetapan ? $tglPenetapan->format('d M Y') : '-',
@@ -213,7 +216,7 @@ class BantuanController extends Controller
         }
 
         $user = $request->user();
-        $showFullNik = (bool) $user?->isPimpinan();
+        $showFullNik = (bool) $user?->can('lihatNikPenuh', RumahWarga::class);
 
         $headings = [
             'No',

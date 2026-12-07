@@ -64,7 +64,7 @@
         </tbody>
     </table>
 
-    @php $showFullNik = (bool) auth()->user()?->isPimpinan(); @endphp
+    @php $showFullNik = (bool) auth()->user()?->can('lihatNikPenuh', \App\Models\RumahWarga::class); @endphp
     <h3>2. Daftar Rumah Penerima Dana</h3>
     <table>
         <thead>
@@ -106,7 +106,7 @@
 
     <div class="footer">
         @if ($showFullNik)
-            Dokumen resmi RumahAsa &middot; NIK ditampilkan penuh sesuai hak akses role Pimpinan dan aktivitas ekspor ini tercatat di dalam Audit Log sistem.
+            Dokumen resmi RumahAsa &middot; NIK ditampilkan penuh sesuai hak akses role dan aktivitas ekspor ini tercatat di dalam Audit Log sistem.
         @else
             Dokumen resmi RumahAsa &middot; Sesuai UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP), NIK warga ditampilkan dalam format tersamar dan aktivitas ekspor ini tercatat di dalam Audit Log sistem.
         @endif
