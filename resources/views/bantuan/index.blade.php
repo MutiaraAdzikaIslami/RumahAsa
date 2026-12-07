@@ -381,7 +381,7 @@
                                 <div class="flex items-center justify-center">
                                     <a href="{{ $targetActionUrl }}"
                                        class="w-8 h-8 rounded-full border border-slate-200 hover:border-forest hover:bg-forest hover:text-white flex items-center justify-center text-slate-600 transition shadow-xs ra-btn-press"
-                                       title="{{ $isProgresMode ? 'Review Penyelesaian Renovasi' : 'Detail Penerima Bantuan' }}">
+                                       title="{{ $isProgresMode ? (auth()->user()?->isVerifikator() ? 'Review Penyelesaian Renovasi' : 'Detail Monitoring Renovasi') : 'Detail Penerima Bantuan' }}">
                                         <i data-lucide="arrow-right" class="w-4 h-4"></i>
                                     </a>
                                 </div>
@@ -564,17 +564,29 @@
                         </div>
                     </div>
 
-                    {{-- Footer Drawer: SELALU menuju halaman REVIEW PENYELESAIAN RENOVASI (route('bantuan.show', $r)) --}}
+                    {{-- Footer Drawer: Verifikator = Review Penyelesaian, Admin & Pimpinan = Hanya-Lihat Monitoring --}}
                     <div class="p-5 border-t border-slate-100 bg-slate-50/60 space-y-2">
-                        <div>
-                            <p class="text-xs font-extrabold text-slate-900">Verifikasi penyelesaian</p>
-                            <p class="text-[11px] text-slate-500 mt-0.5">Tinjau dan tetapkan renovasi selesai di halaman verifikator.</p>
-                        </div>
-                        <a href="{{ route('bantuan.show', $r) }}"
-                           class="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-forest hover:bg-forest-light text-white text-xs font-bold shadow-sm transition ra-btn-press">
-                            <span>Review Penyelesaian Renovasi</span>
-                            <i data-lucide="arrow-right" class="w-4 h-4"></i>
-                        </a>
+                        @can('verifikator')
+                            <div>
+                                <p class="text-xs font-extrabold text-slate-900">Verifikasi penyelesaian</p>
+                                <p class="text-[11px] text-slate-500 mt-0.5">Tinjau dan tetapkan renovasi selesai di halaman verifikator.</p>
+                            </div>
+                            <a href="{{ route('bantuan.show', $r) }}"
+                               class="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-forest hover:bg-forest-light text-white text-xs font-bold shadow-sm transition ra-btn-press">
+                                <span>Review Penyelesaian Renovasi</span>
+                                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                            </a>
+                        @else
+                            <div>
+                                <p class="text-xs font-extrabold text-slate-900">Monitoring renovasi (Hanya-Lihat)</p>
+                                <p class="text-[11px] text-slate-500 mt-0.5">Penetapan renovasi selesai hanya dapat dilakukan oleh Verifikator.</p>
+                            </div>
+                            <a href="{{ route('bantuan.show', $r) }}"
+                               class="w-full inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold shadow-xs transition ra-btn-press">
+                                <i data-lucide="eye" class="w-4 h-4 text-forest"></i>
+                                <span>Lihat Detail Monitoring</span>
+                            </a>
+                        @endcan
                     </div>
 
                 </div>

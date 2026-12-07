@@ -21,8 +21,8 @@ Route::middleware('role:verifikator')->group(function () {
 Route::get('/{rumah}/progres', [ProgresRenovasiController::class, 'index'])->name('progres.index');
 Route::get('/foto/{foto}',     [ProgresRenovasiController::class, 'showFoto'])->name('progres.foto');
 
-// Perubahan progres renovasi: Surveyor dan Verifikator (FR-22)
-Route::middleware('role:surveyor|verifikator')->group(function () {
+// Perubahan progres renovasi: khusus Surveyor (Verifikator hanya memantau & menetapkan Selesai)
+Route::middleware('role:surveyor')->group(function () {
     Route::get('/{rumah}/progres/create',          [ProgresRenovasiController::class, 'create'])->name('progres.create');
     Route::post('/{rumah}/progres',                [ProgresRenovasiController::class, 'store'])->name('progres.store');
     Route::get('/{rumah}/progres/{progres}/edit',  [ProgresRenovasiController::class, 'edit'])->name('progres.edit');

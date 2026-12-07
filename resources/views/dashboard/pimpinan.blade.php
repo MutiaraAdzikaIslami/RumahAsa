@@ -142,7 +142,7 @@
                                     </span>
                                 </td>
                                 <td class="py-3.5 pr-2 font-bold text-slate-900">
-                                    {{ \App\Support\NominalFormatter::format($salur->nominal ?: 10000000, true, 'Rp') }}
+                                    {{ \App\Support\NominalFormatter::format($salur->nominal, true, 'Rp') }}
                                 </td>
                                 <td class="py-3.5 text-right text-slate-400">
                                     {{ $salur->tanggal_bantuan ? $salur->tanggal_bantuan->format('d M Y') : '-' }}

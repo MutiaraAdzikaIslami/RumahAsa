@@ -55,7 +55,13 @@
             <a href="{{ route('bantuan.index', ['mode' => 'progres']) }}" class="inline-flex items-center gap-1.5 text-xs font-semibold text-forest hover:underline mb-1 transition">
                 <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Monitoring Renovasi
             </a>
-            <p class="text-[11px] font-bold text-amber-600 uppercase tracking-wider mt-0.5">REVIEW PENYELESAIAN RENOVASI</p>
+            <p class="text-[11px] font-bold text-amber-600 uppercase tracking-wider mt-0.5">
+                @can('verifikator')
+                    REVIEW PENYELESAIAN RENOVASI
+                @else
+                    DETAIL MONITORING RENOVASI (HANYA-LIHAT)
+                @endcan
+            </p>
             <h1 class="text-2xl font-extrabold text-slate-900 tracking-tight mt-0.5">{{ $rumah->kode_registrasi }}</h1>
             <p class="text-xs text-slate-500 mt-0.5">{{ $rumah->nama_kepala_keluarga }} &middot; {{ $rumah->wilayahSingkat() }}</p>
         </div>
@@ -82,6 +88,11 @@
                         Tetapkan Selesai
                     </button>
                 @endif
+            @else
+                <span class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 border border-slate-200 text-xs font-bold text-slate-600">
+                    <i data-lucide="eye" class="w-3.5 h-3.5"></i>
+                    Hanya-Lihat · Penetapan oleh Verifikator
+                </span>
             @endcan
         </div>
     </div>
@@ -138,8 +149,12 @@
                 <i data-lucide="shield-check" class="w-4 h-4"></i>
             </div>
             <div>
-                <h3 class="font-bold text-amber-950">Renovasi siap ditinjau</h3>
-                <p class="mt-0.5 text-amber-800">Progres renovasi telah mencapai 100%. Tinjau dokumentasi dan laporan sebelum menetapkan status Selesai.</p>
+                <h3 class="font-bold text-amber-950">Renovasi mencapai 100% — menunggu penetapan selesai</h3>
+                @can('verifikator')
+                    <p class="mt-0.5 text-amber-800">Progres renovasi telah mencapai 100%. Tinjau dokumentasi dan laporan sebelum menetapkan status Selesai.</p>
+                @else
+                    <p class="mt-0.5 text-amber-800">Progres renovasi telah mencapai 100% dan menunggu peninjauan serta penetapan status Selesai oleh Verifikator.</p>
+                @endcan
             </div>
         </div>
     @elseif ($isSelesai)
@@ -498,7 +513,7 @@
                 </div>
                 <h3 class="text-sm font-extrabold text-slate-900">Hak Akses</h3>
                 <p class="text-xs text-slate-500 leading-relaxed">
-                    Hanya <strong>Verifikator</strong> dapat menetapkan renovasi selesai. <strong>Surveyor</strong> melaporkan progres dan foto, sedangkan <strong>Admin</strong> hanya dapat melihat catatan.
+                    Hanya <strong>Verifikator</strong> dapat menetapkan renovasi selesai. <strong>Surveyor</strong> melaporkan progres dan foto, sedangkan <strong>Admin</strong> &amp; <strong>Pimpinan</strong> hanya dapat melihat catatan.
                 </p>
             </div>
 

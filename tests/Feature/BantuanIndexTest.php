@@ -270,4 +270,46 @@ class BantuanIndexTest extends TestCase
             ->get('/bantuan/rekap-dana/ekspor?format=excel&tahun=2026&triwulan=2')
             ->assertOk();
     }
+
+    public function test_pimpinan_dan_admin_hanya_lihat_pada_detail_penerima_dan_monitoring_renovasi(): void
+    {
+        $rumah = $this->buatRumah('Dalam Renovasi', 'Didik Purwanto');
+        $bantuan = $this->buatBantuan($rumah, '2026-10-05');
+        $this->buatProgres($bantuan, 100, '2026-10-20');
+
+        $pimpinan = $this->buatUser('pimpinan');
+        $admin    = $this->buatUser('admin');
+        $verifikator = $this->buatUser('verifikator');
+
+        // Pimpinan & Admin tidak melihat tombol "Review Penyelesaian Renovasi" maupun "Tetapkan Selesai"
+        foreach ([$pimpinan, $admin] as $roUser) {
+            $this->actingAs($roUser)
+                ->get(route('bantuan.penerima.show', $rumah))
+                ->assertOk()
+                ->assertSee('Lihat Monitoring Renovasi')
+                ->assertDontSee('Review Penyelesaian Renovasi');
+
+            $this->actingAs($roUser)
+                ->get(route('bantuan.show', $rumah))
+                ->assertOk()
+                ->assertSee('DETAIL MONITORING RENOVASI (HANYA-LIHAT)')
+                ->assertDontSee('Tetapkan Selesai');
+
+            $this->actingAs($roUser)
+                ->post(route('bantuan.selesai', $rumah))
+                ->assertForbidden();
+        }
+
+        // Verifikator melihat tombol Review Penyelesaian & Tetapkan Selesai
+        $this->actingAs($verifikator)
+            ->get(route('bantuan.penerima.show', $rumah))
+            ->assertOk()
+            ->assertSee('Review Penyelesaian Renovasi');
+
+        $this->actingAs($verifikator)
+            ->get(route('bantuan.show', $rumah))
+            ->assertOk()
+            ->assertSee('REVIEW PENYELESAIAN RENOVASI')
+            ->assertSee('Tetapkan Selesai');
+    }
 }

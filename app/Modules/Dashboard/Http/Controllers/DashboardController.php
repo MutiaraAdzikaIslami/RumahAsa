@@ -101,7 +101,7 @@ class DashboardController extends Controller
         $wilayah = $user->wilayah;
         $path = $wilayah?->path;
 
-        $scopedQuery = RumahWarga::query();
+        $scopedQuery = RumahWarga::query()->where('surveyor_id', $user->id);
         if ($path) {
             $scopedQuery->whereHas('wilayah', function ($q) use ($path) {
                 $q->where('path', $path)
@@ -139,8 +139,8 @@ class DashboardController extends Controller
             ->take(5)
             ->get();
 
-        // Opsi sub-wilayah di dalam wilayah tugas Surveyor yang memiliki data rumah
-        $wilayahList = $wilayah ? $this->buildHeatmapWilayahOptions($wilayah) : collect();
+        // Opsi sub-wilayah di dalam wilayah tugas Surveyor yang memiliki data rumah milik surveyor ini
+        $wilayahList = $wilayah ? $this->buildHeatmapWilayahOptions($wilayah, $user) : collect();
 
         $sumberProgramList = ['APBN', 'APBD'];
 
@@ -162,17 +162,17 @@ class DashboardController extends Controller
 
     private function pimpinanDashboard(User $user)
     {
-        // 3 Kartu Atas: Dana Tersalur, Rumah Penerima, Rata-rata
-        $totalDana = PenerimaBantuan::sum('nominal') ?: 130000000;
-        $totalPenerima = PenerimaBantuan::count() ?: 10;
+        // 3 Kartu Atas: Dana Tersalur, Rumah Penerima, Rata-rata (data riil database tanpa fallback dummy)
+        $totalDana = (float) PenerimaBantuan::sum('nominal');
+        $totalPenerima = PenerimaBantuan::count();
         $rataRata = $totalPenerima > 0 ? ($totalDana / $totalPenerima) : 0;
 
         // Dana per Sumber Program
-        $danaApbn = PenerimaBantuan::where('sumber_program', 'APBN')->sum('nominal') ?: 90000000;
-        $countApbn = PenerimaBantuan::where('sumber_program', 'APBN')->count() ?: 6;
+        $danaApbn = (float) PenerimaBantuan::where('sumber_program', 'APBN')->sum('nominal');
+        $countApbn = PenerimaBantuan::where('sumber_program', 'APBN')->count();
 
-        $danaApbd = PenerimaBantuan::where('sumber_program', 'APBD')->sum('nominal') ?: 40000000;
-        $countApbd = PenerimaBantuan::where('sumber_program', 'APBD')->count() ?: 4;
+        $danaApbd = (float) PenerimaBantuan::where('sumber_program', 'APBD')->sum('nominal');
+        $countApbd = PenerimaBantuan::where('sumber_program', 'APBD')->count();
 
         // Penyaluran Terbaru
         $penyaluranTerbaru = PenerimaBantuan::with(['rumah.wilayah'])
@@ -204,9 +204,13 @@ class DashboardController extends Controller
      * Membangun daftar opsi filter wilayah heatmap yang relevan (hanya wilayah
      * yang memiliki data rumah dalam cakupan role, tanpa wilayah kosong acak).
      */
-    private function buildHeatmapWilayahOptions(?Wilayah $scopeWilayah = null): \Illuminate\Support\Collection
+    private function buildHeatmapWilayahOptions(?Wilayah $scopeWilayah = null, ?User $scopeSurveyor = null): \Illuminate\Support\Collection
     {
         $rumahQuery = RumahWarga::query()->whereNotNull('wilayah_id');
+
+        if ($scopeSurveyor) {
+            $rumahQuery->where('surveyor_id', $scopeSurveyor->id);
+        }
 
         if ($scopeWilayah) {
             $scopePath = $scopeWilayah->path;

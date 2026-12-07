@@ -44,18 +44,34 @@ class PenyaluranController extends Controller
         }
 
         $data = $request->validate([
-            'tanggal_bantuan' => 'required|date_format:Y-m-d',
-            'jenis_bantuan'   => 'required|string|max:100',
-            'sumber_program'  => 'required|string|max:100',
-            'nominal'         => 'required|numeric|min:0',
-            'nomor_sk'        => 'required|string|max:100',
+            'tanggal_bantuan'           => 'required|date_format:Y-m-d',
+            'jenis_bantuan'             => 'required|string|max:100',
+            'sumber_program'            => 'required|string|max:100',
+            'nominal'                   => 'required|numeric|min:0',
+            'nomor_sk'                  => 'required|string|max:100',
+            'jadwal_progres_mulai'      => 'nullable|date',
+            'jadwal_progres_selesai'    => 'nullable|date|after_or_equal:jadwal_progres_mulai',
+            'target_progres_persentase' => 'nullable|integer|between:0,100',
+            'target_progres_tahap'      => 'nullable|string|max:100',
         ]);
 
-        DB::transaction(function () use ($rumah, $data) {
+        $jadwalData = [];
+        foreach (['jadwal_progres_mulai', 'jadwal_progres_selesai', 'target_progres_persentase', 'target_progres_tahap'] as $jadwalKey) {
+            if ($request->filled($jadwalKey)) {
+                $jadwalData[$jadwalKey] = $data[$jadwalKey];
+            }
+            unset($data[$jadwalKey]);
+        }
+
+        DB::transaction(function () use ($rumah, $data, $jadwalData) {
             $bantuan = PenerimaBantuan::create($data + [
                 'rumah_id'       => $rumah->id,
                 'status_bantuan' => 'Disalurkan',
             ]);
+
+            if (!empty($jadwalData)) {
+                $rumah->update($jadwalData);
+            }
 
             $this->workflow->mulaiRenovasi(
                 $rumah,
@@ -66,7 +82,7 @@ class PenyaluranController extends Controller
                 aksi:      AuditLog::AKSI['BANTUAN_CREATE'],
                 entitas:   'penerima_bantuan',
                 entitasId: $bantuan->id,
-                dataBaru:  ['rumah_id' => $rumah->id] + $data,
+                dataBaru:  ['rumah_id' => $rumah->id] + $data + $jadwalData,
             );
         });
 

@@ -19,6 +19,15 @@
     $jadwalMulai = $rumah->jadwal_progres_mulai?->format('Y-m-d');
     $jadwalSelesai = $rumah->jadwal_progres_selesai?->format('Y-m-d');
     $targetPersen = $rumah->target_progres_persentase;
+    $tanggalBantuanStr = $bantuan->tanggal_bantuan instanceof \Carbon\CarbonInterface
+        ? $bantuan->tanggal_bantuan->format('Y-m-d')
+        : ($bantuan->tanggal_bantuan ? substr((string) $bantuan->tanggal_bantuan, 0, 10) : null);
+    $riwayatProgresJs = $daftar->map(fn ($item) => [
+        'id'              => (int) $item->id,
+        'persentase'      => (int) $item->persentase,
+        'tanggal_progres' => substr((string) $item->tanggal_progres, 0, 10),
+    ])->values()->all();
+    $serverErrorMessage = $errors->first();
 @endphp
 
 <div x-data="{
@@ -31,6 +40,11 @@
         jadwalMulai: @js($jadwalMulai),
         jadwalSelesai: @js($jadwalSelesai),
         targetPersen: @js($targetPersen),
+        tanggalBantuan: @js($tanggalBantuanStr),
+        riwayatProgres: @js($riwayatProgresJs),
+        modalGagalOpen: {{ $errors->any() ? 'true' : 'false' }},
+        modalGagalJudul: 'Gagal Menyimpan Progres',
+        modalGagalPesan: @js($serverErrorMessage ?: ''),
         confirmOutOfSchedule: false,
         alasanLuarJadwal: '',
         pendingForm: null,
@@ -39,13 +53,76 @@
             this.lightboxTitle = title;
             this.lightboxOpen = true;
         },
-        cekJadwalDanSubmit(event) {
+        tampilkanGagal(judul, pesan) {
+            this.modalGagalJudul = judul;
+            this.modalGagalPesan = pesan;
+            this.modalGagalOpen = true;
+        },
+        cekJadwalDanSubmit(event, editId = null) {
             const form = event.target;
             if (form.dataset.confirmedOutOfSchedule === '1') {
                 return true;
             }
             const tgl = form.querySelector('[name=tanggal_progres]')?.value || '';
-            const persen = parseInt(form.querySelector('[name=persentase]')?.value || '0', 10);
+            const persenRaw = form.querySelector('[name=persentase]')?.value;
+            const persen = parseInt(persenRaw ?? '', 10);
+
+            // 1. Validasi aturan keras: rentang 0-100%
+            if (isNaN(persen) || persen < 0 || persen > 100) {
+                event.preventDefault();
+                this.tampilkanGagal(
+                    'Persentase Progres Tidak Valid',
+                    'Masukkan nilai persentase progres antara 0% sampai 100%.'
+                );
+                return;
+            }
+
+            // 2. Validasi aturan keras: tanggal tidak boleh sebelum penyaluran bantuan
+            if (this.tanggalBantuan && tgl && tgl < this.tanggalBantuan) {
+                event.preventDefault();
+                this.tampilkanGagal(
+                    'Tanggal Progres Tidak Valid',
+                    `Tanggal progres (${tgl}) tidak boleh lebih awal dari tanggal penyaluran bantuan (${this.tanggalBantuan}).`
+                );
+                return;
+            }
+
+            // 3. Validasi aturan keras: progres tidak boleh mundur & tidak melebihi tanggal berikutnya
+            const lain = (this.riwayatProgres || []).filter(item => editId === null || Number(item.id) !== Number(editId));
+            let batasBawah = null;
+            let batasAtas = null;
+
+            lain.forEach(item => {
+                if (item.tanggal_progres <= tgl) {
+                    if (batasBawah === null || item.persentase > batasBawah) {
+                        batasBawah = item.persentase;
+                    }
+                } else {
+                    if (batasAtas === null || item.persentase < batasAtas) {
+                        batasAtas = item.persentase;
+                    }
+                }
+            });
+
+            if (batasBawah !== null && persen < batasBawah) {
+                event.preventDefault();
+                this.tampilkanGagal(
+                    'Progres Tidak Boleh Mundur',
+                    `Persentase progres yang Anda masukkan (${persen}%) lebih rendah dari progres sebelumnya (${batasBawah}%). Sesuai aturan bisnis RumahAsa, progres renovasi tidak boleh menurun dan minimal harus ${batasBawah}%.`
+                );
+                return;
+            }
+
+            if (batasAtas !== null && persen > batasAtas) {
+                event.preventDefault();
+                this.tampilkanGagal(
+                    'Persentase Melebihi Progres Berikutnya',
+                    `Persentase progres (${persen}%) pada tanggal ${tgl} tidak boleh melebihi progres yang sudah tercatat pada tanggal sesudahnya (${batasAtas}%).`
+                );
+                return;
+            }
+
+            // 4. Peringatan konfirmasi: cek apakah di luar jadwal estimasi (SCRUM-191)
             let alasan = '';
 
             if (tgl && this.jadwalMulai && tgl < this.jadwalMulai) {
@@ -71,7 +148,7 @@
             }
         }
      }"
-     @keydown.escape.window="openModalTambah = false; editItemId = null; deleteItemId = null; lightboxOpen = false; confirmOutOfSchedule = false"
+     @keydown.escape.window="openModalTambah = false; editItemId = null; deleteItemId = null; lightboxOpen = false; confirmOutOfSchedule = false; modalGagalOpen = false"
      class="space-y-6 ra-page-enter">
 
     {{-- Header Section (Mockup Surveyor Halaman 9) --}}
@@ -446,7 +523,7 @@
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1.5">Persentase progres <span class="text-rose-600">*</span></label>
                             <div class="flex items-center rounded-xl border border-slate-200 overflow-hidden focus-within:ring-2 focus-within:ring-forest/20 focus-within:border-forest bg-white">
-                                <input type="number" name="persentase" min="{{ $persenTerakhir }}" max="100" value="{{ old('persentase', min(100, $persenTerakhir + 15)) }}" required
+                                <input type="number" name="persentase" min="0" max="100" value="{{ old('persentase', min(100, $persenTerakhir + 15)) }}" required
                                        class="w-full px-3.5 py-2.5 text-xs bg-white text-slate-800 focus:outline-none">
                                 <span class="px-3.5 py-2.5 bg-slate-50 border-l border-slate-200 text-xs font-bold text-slate-600">%</span>
                             </div>
@@ -517,7 +594,7 @@
                             </button>
                         </div>
 
-                        <form method="POST" action="{{ route('bantuan.progres.update', [$rumah, $p]) }}" enctype="multipart/form-data" @submit="cekJadwalDanSubmit($event)" class="space-y-4">
+                        <form method="POST" action="{{ route('bantuan.progres.update', [$rumah, $p]) }}" enctype="multipart/form-data" @submit="cekJadwalDanSubmit($event, {{ $p->id }})" class="space-y-4">
                             @csrf
                             @method('PUT')
                             <div>
@@ -651,6 +728,40 @@
                 <button type="button" @click="lanjutkanSubmit()"
                         class="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl shadow-sm transition">
                     Ya, Lanjutkan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {{-- ======================================================================= --}}
+    {{-- MODAL POP-UP 5: GAGAL VALIDASI PROGRES MUNDUR / ATURAN BISNIS           --}}
+    {{-- ======================================================================= --}}
+    <div x-show="modalGagalOpen"
+         x-cloak
+         x-transition.opacity.duration.150ms
+         class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div @click.away="modalGagalOpen = false"
+             class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-rose-200 space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center flex-shrink-0">
+                    <i data-lucide="x-circle" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold {{ $rumah->badgeStatusClass($rumah->status) }} mb-1">
+                        {{ $rumah->status }} &middot; Progres Terakhir {{ $persenTerakhir }}%
+                    </span>
+                    <h3 class="text-base font-extrabold text-slate-900" x-text="modalGagalJudul"></h3>
+                </div>
+            </div>
+            <div class="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-800 leading-relaxed font-medium"
+                 x-text="modalGagalPesan"></div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 text-[11px] text-slate-600">
+                <strong>Aturan Progres:</strong> Nilai persentase tidak boleh lebih rendah dari progres sebelumnya, tidak melebihi progres tanggal berikutnya, dan tanggal tidak sebelum penyaluran bantuan.
+            </div>
+            <div class="flex items-center justify-end pt-1">
+                <button type="button" @click="modalGagalOpen = false"
+                        class="px-5 py-2.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-sm transition">
+                    Mengerti &amp; Perbaiki
                 </button>
             </div>
         </div>

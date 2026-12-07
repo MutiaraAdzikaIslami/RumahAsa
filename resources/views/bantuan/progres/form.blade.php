@@ -7,21 +7,89 @@
     $jadwalMulai = $rumah->jadwal_progres_mulai?->format('Y-m-d');
     $jadwalSelesai = $rumah->jadwal_progres_selesai?->format('Y-m-d');
     $targetPersen = $rumah->target_progres_persentase;
+    $persenTerakhir = $bantuan->progresTerakhir();
+    $tanggalBantuanStr = $bantuan->tanggal_bantuan instanceof \Carbon\CarbonInterface
+        ? $bantuan->tanggal_bantuan->format('Y-m-d')
+        : ($bantuan->tanggal_bantuan ? substr((string) $bantuan->tanggal_bantuan, 0, 10) : null);
+    $riwayatProgresJs = $bantuan->progres->map(fn ($item) => [
+        'id'              => (int) $item->id,
+        'persentase'      => (int) $item->persentase,
+        'tanggal_progres' => substr((string) $item->tanggal_progres, 0, 10),
+    ])->values()->all();
+    $editProgresId = $progres?->id;
+    $serverErrorMessage = $errors->first();
 @endphp
 <div x-data="{
         jadwalMulai: @js($jadwalMulai),
         jadwalSelesai: @js($jadwalSelesai),
         targetPersen: @js($targetPersen),
+        tanggalBantuan: @js($tanggalBantuanStr),
+        riwayatProgres: @js($riwayatProgresJs),
+        editProgresId: @js($editProgresId),
+        modalGagalOpen: {{ $errors->any() ? 'true' : 'false' }},
+        modalGagalJudul: 'Gagal Menyimpan Progres',
+        modalGagalPesan: @js($serverErrorMessage ?: ''),
         confirmOutOfSchedule: false,
         alasanLuarJadwal: '',
         pendingForm: null,
+        tampilkanGagal(judul, pesan) {
+            this.modalGagalJudul = judul;
+            this.modalGagalPesan = pesan;
+            this.modalGagalOpen = true;
+        },
         cekJadwalDanSubmit(event) {
             const form = event.target;
             if (form.dataset.confirmedOutOfSchedule === '1') {
                 return true;
             }
             const tgl = form.querySelector('[name=tanggal_progres]')?.value || '';
-            const persen = parseInt(form.querySelector('[name=persentase]')?.value || '0', 10);
+            const persen = parseInt(form.querySelector('[name=persentase]')?.value ?? '', 10);
+
+            if (isNaN(persen) || persen < 0 || persen > 100) {
+                event.preventDefault();
+                this.tampilkanGagal('Persentase Progres Tidak Valid', 'Masukkan nilai persentase progres antara 0% sampai 100%.');
+                return;
+            }
+
+            if (this.tanggalBantuan && tgl && tgl < this.tanggalBantuan) {
+                event.preventDefault();
+                this.tampilkanGagal(
+                    'Tanggal Progres Tidak Valid',
+                    `Tanggal progres (${tgl}) tidak boleh lebih awal dari tanggal penyaluran bantuan (${this.tanggalBantuan}).`
+                );
+                return;
+            }
+
+            const lain = (this.riwayatProgres || []).filter(item => this.editProgresId === null || Number(item.id) !== Number(this.editProgresId));
+            let batasBawah = null;
+            let batasAtas = null;
+
+            lain.forEach(item => {
+                if (item.tanggal_progres <= tgl) {
+                    if (batasBawah === null || item.persentase > batasBawah) batasBawah = item.persentase;
+                } else {
+                    if (batasAtas === null || item.persentase < batasAtas) batasAtas = item.persentase;
+                }
+            });
+
+            if (batasBawah !== null && persen < batasBawah) {
+                event.preventDefault();
+                this.tampilkanGagal(
+                    'Progres Tidak Boleh Mundur',
+                    `Persentase progres yang Anda masukkan (${persen}%) lebih rendah dari progres sebelumnya (${batasBawah}%). Sesuai aturan bisnis RumahAsa, progres renovasi tidak boleh menurun dan minimal harus ${batasBawah}%.`
+                );
+                return;
+            }
+
+            if (batasAtas !== null && persen > batasAtas) {
+                event.preventDefault();
+                this.tampilkanGagal(
+                    'Persentase Melebihi Progres Berikutnya',
+                    `Persentase progres (${persen}%) pada tanggal ${tgl} tidak boleh melebihi progres yang sudah tercatat pada tanggal sesudahnya (${batasAtas}%).`
+                );
+                return;
+            }
+
             let alasan = '';
 
             if (tgl && this.jadwalMulai && tgl < this.jadwalMulai) {
@@ -47,7 +115,7 @@
             }
         }
      }"
-     @keydown.escape.window="confirmOutOfSchedule = false"
+     @keydown.escape.window="confirmOutOfSchedule = false; modalGagalOpen = false"
      class="max-w-3xl mx-auto space-y-6">
     {{-- Navigasi Kembali --}}
     <div class="flex items-center justify-between">
@@ -250,6 +318,33 @@
                 <button type="button" @click="lanjutkanSubmit()"
                         class="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-sm transition">
                     Ya, Lanjutkan
+                </button>
+            </div>
+        </div>
+    </div>
+
+    {{-- Modal Pop-Up Gagal Validasi Progres Mundur / Aturan Bisnis --}}
+    <div x-show="modalGagalOpen" x-cloak x-transition.opacity.duration.150ms
+         class="fixed inset-0 z-[70] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+        <div @click.away="modalGagalOpen = false"
+             class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-rose-200 space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-600 flex items-center justify-center flex-shrink-0">
+                    <i data-lucide="x-circle" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold {{ $rumah->badgeStatusClass($rumah->status) }} mb-1">
+                        {{ $rumah->status }} &middot; Progres Terakhir {{ $persenTerakhir }}%
+                    </span>
+                    <h3 class="text-base font-extrabold text-slate-900" x-text="modalGagalJudul"></h3>
+                </div>
+            </div>
+            <div class="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-3 text-xs text-rose-800 leading-relaxed font-medium"
+                 x-text="modalGagalPesan"></div>
+            <div class="flex items-center justify-end pt-1">
+                <button type="button" @click="modalGagalOpen = false"
+                        class="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shadow-sm transition">
+                    Mengerti &amp; Perbaiki
                 </button>
             </div>
         </div>

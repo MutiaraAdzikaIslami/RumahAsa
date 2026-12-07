@@ -26,40 +26,32 @@ class ProgresRenovasiTest extends TestCase
         ];
     }
 
-    public function test_verifikator_menambah_progres(): void
+    public function test_surveyor_ditugaskan_menambah_mengubah_dan_menghapus_progres(): void
     {
-        $rumah = $this->buatRumah('Dalam Renovasi');
-        $this->buatBantuan($rumah);
+        $rumah   = $this->buatRumah('Dalam Renovasi');
+        $bantuan = $this->buatBantuan($rumah, '2026-10-10');
+        $surveyor = $rumah->surveyor;
 
-        $this->actingAs($this->buatUser('verifikator'))
-            ->post("/bantuan/{$rumah->id}/progres", $this->dataProgres())
+        // 1. Surveyor yang ditugaskan bisa menambah progres (termasuk di hari yang sama dengan penyaluran bantuan)
+        $this->actingAs($surveyor)
+            ->post("/bantuan/{$rumah->id}/progres", $this->dataProgres(25, '2026-10-10'))
             ->assertRedirect(route('bantuan.progres.index', $rumah));
 
         $this->assertDatabaseHas('progres_renovasi', ['tahap_pekerjaan' => 'Pondasi', 'persentase' => 25]);
         $this->assertDatabaseHas('audit_log', ['aksi' => 'PROGRES_CREATE']);
-    }
 
-    public function test_verifikator_mengubah_progres(): void
-    {
-        $rumah   = $this->buatRumah('Dalam Renovasi');
-        $bantuan = $this->buatBantuan($rumah);
-        $progres = $this->buatProgres($bantuan, 25, '2026-10-10');
+        $progres = \App\Models\ProgresRenovasi::where('persentase', 25)->firstOrFail();
 
-        $this->actingAs($this->buatUser('verifikator'))
-            ->put("/bantuan/{$rumah->id}/progres/{$progres->id}", $this->dataProgres(40))
+        // 2. Surveyor yang ditugaskan bisa mengubah progres
+        $this->actingAs($surveyor)
+            ->put("/bantuan/{$rumah->id}/progres/{$progres->id}", $this->dataProgres(40, '2026-10-12'))
             ->assertRedirect(route('bantuan.progres.index', $rumah));
 
         $this->assertSame(40, $progres->fresh()->persentase);
         $this->assertDatabaseHas('audit_log', ['aksi' => 'PROGRES_UPDATE']);
-    }
 
-    public function test_verifikator_menghapus_progres(): void
-    {
-        $rumah   = $this->buatRumah('Dalam Renovasi');
-        $bantuan = $this->buatBantuan($rumah);
-        $progres = $this->buatProgres($bantuan, 25, '2026-10-10');
-
-        $this->actingAs($this->buatUser('verifikator'))
+        // 3. Surveyor yang ditugaskan bisa menghapus progres (soft delete)
+        $this->actingAs($surveyor)
             ->delete("/bantuan/{$rumah->id}/progres/{$progres->id}")
             ->assertRedirect(route('bantuan.progres.index', $rumah));
 
@@ -67,34 +59,19 @@ class ProgresRenovasiTest extends TestCase
         $this->assertDatabaseHas('audit_log', ['aksi' => 'PROGRES_DELETE']);
     }
 
-    public function test_surveyor_menambah_mengubah_dan_menghapus_progres(): void
+    public function test_surveyor_lain_tidak_bisa_akses_atau_ubah_progres_rumah_bukan_tugasnya(): void
     {
-        $rumah   = $this->buatRumah('Dalam Renovasi');
-        $bantuan = $this->buatBantuan($rumah);
+        $rumah = $this->buatRumah('Dalam Renovasi');
+        $this->buatBantuan($rumah);
+        $surveyorLain = $this->buatUser('surveyor');
 
-        $surveyor = $this->buatUser('surveyor');
+        $this->actingAs($surveyorLain)
+            ->get("/bantuan/{$rumah->id}/progres")
+            ->assertForbidden();
 
-        // Surveyor menambah progres (FR-22)
-        $this->actingAs($surveyor)
-            ->post("/bantuan/{$rumah->id}/progres", $this->dataProgres(35, '2026-10-12'))
-            ->assertRedirect(route('bantuan.progres.index', $rumah));
-
-        $this->assertDatabaseHas('progres_renovasi', ['persentase' => 35]);
-        $progres = \App\Models\ProgresRenovasi::where('persentase', 35)->first();
-
-        // Surveyor mengubah progres
-        $this->actingAs($surveyor)
-            ->put("/bantuan/{$rumah->id}/progres/{$progres->id}", $this->dataProgres(45, '2026-10-12'))
-            ->assertRedirect(route('bantuan.progres.index', $rumah));
-
-        $this->assertSame(45, $progres->fresh()->persentase);
-
-        // Surveyor menghapus progres (Soft delete)
-        $this->actingAs($surveyor)
-            ->delete("/bantuan/{$rumah->id}/progres/{$progres->id}")
-            ->assertRedirect(route('bantuan.progres.index', $rumah));
-
-        $this->assertSoftDeleted('progres_renovasi', ['id' => $progres->id]);
+        $this->actingAs($surveyorLain)
+            ->post("/bantuan/{$rumah->id}/progres", $this->dataProgres(25, '2026-10-12'))
+            ->assertForbidden();
     }
 
     public function test_unggah_foto_progres(): void
@@ -110,7 +87,7 @@ class ProgresRenovasiTest extends TestCase
             'foto' => [$foto],
         ];
 
-        $this->actingAs($this->buatUser('surveyor'))
+        $this->actingAs($rumah->surveyor)
             ->post("/bantuan/{$rumah->id}/progres", $data)
             ->assertRedirect(route('bantuan.progres.index', $rumah));
 
@@ -126,21 +103,23 @@ class ProgresRenovasiTest extends TestCase
         $rumah = $this->buatRumah('Dalam Renovasi');
         $this->buatBantuan($rumah);
 
-        $this->actingAs($this->buatUser('verifikator'))
+        $this->actingAs($rumah->surveyor)
             ->post("/bantuan/{$rumah->id}/progres", $this->dataProgres(120))
             ->assertSessionHasErrors('persentase');
     }
 
-    public function test_admin_dan_pimpinan_hanya_bisa_melihat(): void
+    public function test_verifikator_admin_dan_pimpinan_hanya_bisa_melihat_progres(): void
     {
         $rumah   = $this->buatRumah('Dalam Renovasi');
         $bantuan = $this->buatBantuan($rumah);
-        $this->buatProgres($bantuan, 25, '2026-10-10');
+        $progres = $this->buatProgres($bantuan, 25, '2026-10-10');
 
-        foreach (['admin', 'pimpinan'] as $role) {
+        foreach (['verifikator', 'admin', 'pimpinan'] as $role) {
             $user = $this->buatUser($role);
             $this->actingAs($user)->get("/bantuan/{$rumah->id}/progres")->assertOk()->assertSee('Tahap uji');
             $this->actingAs($user)->post("/bantuan/{$rumah->id}/progres", $this->dataProgres())->assertForbidden();
+            $this->actingAs($user)->put("/bantuan/{$rumah->id}/progres/{$progres->id}", $this->dataProgres(30))->assertForbidden();
+            $this->actingAs($user)->delete("/bantuan/{$rumah->id}/progres/{$progres->id}")->assertForbidden();
         }
     }
 
@@ -164,7 +143,7 @@ class ProgresRenovasiTest extends TestCase
         ]);
         $this->buatBantuan($rumah);
 
-        $surveyor = $this->buatUser('surveyor');
+        $surveyor = $rumah->surveyor;
         $admin    = $this->buatUser('admin');
 
         // 1. Progres sesuai jadwal -> bukan anomali

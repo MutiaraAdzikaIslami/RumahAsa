@@ -22,6 +22,12 @@ class SurveiController extends Controller
 
     public function create(RumahWarga $rumah)
     {
+        abort_unless(
+            (int) $rumah->surveyor_id === (int) auth()->id(),
+            403,
+            'Anda hanya dapat mengisi survei untuk rumah yang ditugaskan kepada Anda.'
+        );
+
         $komponenList = KomponenPenilaian::with('opsiKondisi')->orderBy('urutan')->get();
 
         $survei = $rumah->survei()->first();
@@ -46,6 +52,12 @@ class SurveiController extends Controller
 
     public function update(Request $request, RumahWarga $rumah, SurveiKelayakan $survei)
     {
+        abort_unless(
+            (int) $rumah->surveyor_id === (int) auth()->id(),
+            403,
+            'Anda hanya dapat mengubah survei untuk rumah yang ditugaskan kepada Anda.'
+        );
+
         $isDraft = $request->input('action') === 'draft';
 
         $rules = [

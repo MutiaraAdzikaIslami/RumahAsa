@@ -25,7 +25,8 @@ class RumahPolicy
         }
 
         if ($user->isSurveyor()) {
-            return $this->rumahDalamWilayahSurveyor($user, $rumah);
+            return (int) $rumah->surveyor_id === (int) $user->id
+                && $this->rumahDalamWilayahSurveyor($user, $rumah);
         }
 
         return false;
@@ -59,7 +60,7 @@ class RumahPolicy
             return false;
         }
 
-        if (!$this->rumahDalamWilayahSurveyor($user, $rumah)) {
+        if ((int) $rumah->surveyor_id !== (int) $user->id || !$this->rumahDalamWilayahSurveyor($user, $rumah)) {
             return false;
         }
 
@@ -79,7 +80,7 @@ class RumahPolicy
             return false;
         }
 
-        if (!$this->rumahDalamWilayahSurveyor($user, $rumah)) {
+        if ((int) $rumah->surveyor_id !== (int) $user->id || !$this->rumahDalamWilayahSurveyor($user, $rumah)) {
             return false;
         }
 

@@ -50,13 +50,15 @@ class HeatmapController extends Controller
         $activeWilayah = null;
 
         if ($user->isSurveyor()) {
-            // Surveyor HANYA melihat wilayah tugasnya
+            // Surveyor HANYA melihat rumah yang ditugaskan kepadanya di wilayah tugasnya
             $surveyorWilayah = $user->wilayah;
 
             if (! $surveyorWilayah) {
                 // Surveyor belum memiliki wilayah tugas -> kembalikan data kosong
                 return response()->json($this->emptyResponse('Surveyor belum memiliki wilayah tugas.'));
             }
+
+            $baseQuery->where('surveyor_id', $user->id);
 
             $activeWilayah = $surveyorWilayah;
             $surveyorPath = $surveyorWilayah->path;

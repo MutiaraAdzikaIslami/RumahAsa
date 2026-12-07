@@ -24,14 +24,17 @@ class RumahController extends Controller
     {
         $baseQuery = RumahWarga::with(['wilayah.parent.parent.parent', 'surveyor', 'survei.komponenSurvei', 'penerimaBantuan.progres']);
 
-        // Policy: Surveyor hanya lihat wilayahnya
+        // Policy: Surveyor hanya lihat rumah yang ditugaskan kepadanya di wilayah tugasnya
         $user = auth()->user();
-        if ($user->isSurveyor() && $user->wilayah) {
-            $wilayahPath = $user->wilayah->path;
-            $baseQuery->whereHas('wilayah', function ($q) use ($wilayahPath) {
-                $q->where('path', $wilayahPath)
-                  ->orWhere('path', 'like', $wilayahPath . '/%');
-            });
+        if ($user->isSurveyor()) {
+            $baseQuery->where('surveyor_id', $user->id);
+            if ($user->wilayah) {
+                $wilayahPath = $user->wilayah->path;
+                $baseQuery->whereHas('wilayah', function ($q) use ($wilayahPath) {
+                    $q->where('path', $wilayahPath)
+                      ->orWhere('path', 'like', $wilayahPath . '/%');
+                });
+            }
         }
 
         // Hitung 8 kartu status alur sebelum difilter search/status
@@ -112,14 +115,13 @@ class RumahController extends Controller
         $query = RumahWarga::with(['wilayah.parent.parent.parent', 'surveyor', 'survei.komponenSurvei', 'penerimaBantuan.progres']);
 
         if ($user->isSurveyor()) {
+            $query->where('surveyor_id', $user->id);
             if ($user->wilayah) {
                 $wilayahPath = $user->wilayah->path;
                 $query->whereHas('wilayah', function ($q) use ($wilayahPath) {
                     $q->where('path', $wilayahPath)
                       ->orWhere('path', 'like', $wilayahPath . '/%');
                 });
-            } else {
-                $query->where('surveyor_id', $user->id);
             }
         }
 
@@ -480,12 +482,21 @@ class RumahController extends Controller
 
     public function show(RumahWarga $rumah)
     {
+        $user = auth()->user();
+        if ($user->isSurveyor() && !$user->can('view', $rumah)) {
+            abort(403, 'Anda hanya dapat mengakses rumah yang ditugaskan kepada Anda.');
+        }
+
         $rumah->load(['wilayah', 'surveyor', 'survei.komponenSurvei.komponen', 'survei.komponenSurvei.opsiKondisi', 'survei.komponenSurvei.foto', 'riwayatStatus']);
         return view('rumah.show', compact('rumah'));
     }
 
     public function edit(RumahWarga $rumah)
     {
+        $user = auth()->user();
+        if ($user->isSurveyor() && !$user->can('update', $rumah)) {
+            abort(403, 'Anda hanya dapat mengubah data rumah yang ditugaskan kepada Anda.');
+        }
         $kabupatenList = Wilayah::where('tingkat', 'kabupaten')
             ->where('is_aktif', true)
             ->orderBy('nama')
@@ -521,6 +532,11 @@ class RumahController extends Controller
 
     public function update(Request $request, RumahWarga $rumah)
     {
+        $user = auth()->user();
+        if ($user->isSurveyor() && !$user->can('update', $rumah)) {
+            abort(403, 'Anda hanya dapat mengubah data rumah yang ditugaskan kepada Anda.');
+        }
+
         if ($request->has('penghasilan')) {
             $request->merge(['penghasilan' => NominalFormatter::parse($request->input('penghasilan'))]);
         }

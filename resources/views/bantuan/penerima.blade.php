@@ -37,11 +37,19 @@
 
         <div class="flex items-center gap-2.5">
             @if ($bantuan)
-                <a href="{{ route('bantuan.show', $rumah) }}"
-                   class="px-4 py-2.5 bg-forest hover:bg-forest-light text-white text-xs font-bold rounded-xl shadow-xs transition inline-flex items-center gap-1.5 ra-btn-press">
-                    <i data-lucide="clipboard-check" class="w-4 h-4"></i>
-                    Review Penyelesaian Renovasi
-                </a>
+                @can('verifikator')
+                    <a href="{{ route('bantuan.show', $rumah) }}"
+                       class="px-4 py-2.5 bg-forest hover:bg-forest-light text-white text-xs font-bold rounded-xl shadow-xs transition inline-flex items-center gap-1.5 ra-btn-press">
+                        <i data-lucide="clipboard-check" class="w-4 h-4"></i>
+                        Review Penyelesaian Renovasi
+                    </a>
+                @else
+                    <a href="{{ route('bantuan.show', $rumah) }}"
+                       class="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl shadow-xs transition inline-flex items-center gap-1.5 ra-btn-press">
+                        <i data-lucide="eye" class="w-4 h-4 text-forest"></i>
+                        Lihat Monitoring Renovasi
+                    </a>
+                @endcan
             @endif
             <a href="{{ route('bantuan.index') }}"
                class="px-5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl shadow-xs transition ra-btn-press">
@@ -129,7 +137,11 @@
                 </div>
             </div>
             <a href="{{ route('bantuan.show', $rumah) }}" class="text-xs font-bold text-purple-800 hover:underline whitespace-nowrap self-center">
-                Buka Review Renovasi &rarr;
+                @can('verifikator')
+                    Buka Review Renovasi &rarr;
+                @else
+                    Lihat Monitoring Renovasi &rarr;
+                @endcan
             </a>
         </div>
     @endif
@@ -365,7 +377,7 @@
             </div>
             <h3 class="text-xs font-extrabold text-slate-900">Hak Akses</h3>
             <p class="text-xs text-slate-500 leading-relaxed">
-                Hanya <strong>Verifikator</strong> dapat mencatat bantuan. <strong>Surveyor</strong> mencatat progress setelah status Dalam Renovasi. <strong>Admin</strong> hanya dapat melihat.
+                Hanya <strong>Verifikator</strong> dapat mencatat bantuan dan menetapkan renovasi selesai. <strong>Surveyor</strong> mencatat progres setelah status Dalam Renovasi. <strong>Admin</strong> &amp; <strong>Pimpinan</strong> bersifat hanya-lihat.
             </p>
         </div>
     </div>
@@ -450,6 +462,34 @@
                             <input type="text" name="nomor_sk" value="{{ old('nomor_sk') }}" required
                                    placeholder="Masukkan nomor SK (Contoh: SK/RTLH/2026/0031)"
                                    class="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
+                        </div>
+
+                        <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
+                            <p class="text-xs font-bold text-slate-800">Jadwal Estimasi Progres Renovasi <span class="font-normal text-slate-400">(Opsional)</span></p>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tanggal Mulai Estimasi</label>
+                                    <input type="date" name="jadwal_progres_mulai" value="{{ old('jadwal_progres_mulai', $rumah->jadwal_progres_mulai?->format('Y-m-d')) }}"
+                                           class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tanggal Selesai Estimasi</label>
+                                    <input type="date" name="jadwal_progres_selesai" value="{{ old('jadwal_progres_selesai', $rumah->jadwal_progres_selesai?->format('Y-m-d')) }}"
+                                           class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Target Progres (%)</label>
+                                    <input type="number" name="target_progres_persentase" min="0" max="100" value="{{ old('target_progres_persentase', $rumah->target_progres_persentase) }}"
+                                           placeholder="Mis. 100"
+                                           class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Target Tahap</label>
+                                    <input type="text" name="target_progres_tahap" maxlength="100" value="{{ old('target_progres_tahap', $rumah->target_progres_tahap) }}"
+                                           placeholder="Mis. Finishing"
+                                           class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
+                                </div>
+                            </div>
                         </div>
 
                         <div class="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-xs text-forest flex items-center gap-2.5">
