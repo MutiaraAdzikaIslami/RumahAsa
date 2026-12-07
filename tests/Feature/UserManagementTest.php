@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\Role;
+use App\Models\RumahWarga;
 use App\Models\User;
 use App\Models\Wilayah;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -553,6 +554,149 @@ class UserManagementTest extends TestCase
             'user_id' => $this->admin->id,
             'aksi'    => AuditLog::AKSI['USER_CREATE'],
             'entitas' => 'users',
+        ]);
+    }
+
+    public function test_nonaktifkan_surveyor_dengan_tugas_aktif_diblokir_jika_tidak_ada_pengganti(): void
+    {
+        $surveyorRole = Role::where('kode', 'surveyor')->firstOrFail();
+
+        $kab = Wilayah::create(['kode' => '3578', 'nama' => 'Kota Surabaya', 'tingkat' => Wilayah::TINGKAT_KABUPATEN_KOTA]);
+        $kab->update(['path' => '/' . $kab->id]);
+
+        $surveyor = User::factory()->create([
+            'nama'       => 'Surveyor Tunggal SBY',
+            'username'   => 'surveyor_tunggal_sby',
+            'role_id'    => $surveyorRole->id,
+            'wilayah_id' => $kab->id,
+            'is_aktif'   => true,
+        ]);
+
+        RumahWarga::create([
+            'kode_registrasi'      => 'RUMAH-TURN-001',
+            'nama_kepala_keluarga' => 'Warga Tugas Aktif',
+            'nik_enc'              => encrypt('3578010000000301'),
+            'nik_hash'             => hash_hmac('sha256', '3578010000000301', config('app.key')),
+            'no_kk_enc'            => encrypt('3578010000000302'),
+            'no_kk_hash'           => hash_hmac('sha256', '3578010000000302', config('app.key')),
+            'alamat'               => 'Jl. Surabaya No. 1',
+            'wilayah_id'           => $kab->id,
+            'surveyor_id'          => $surveyor->id,
+            'status'               => RumahWarga::STATUS_DRAF,
+        ]);
+
+        // Info turnover melaporkan tidak ada pengganti
+        $this->actingAs($this->admin)
+            ->getJson("/users/{$surveyor->id}/turnover-info")
+            ->assertOk()
+            ->assertJsonPath('modal_type', 'no_replacement')
+            ->assertJsonPath('active_tasks_count', 1);
+
+        // Penonaktifan ditolak 422 dan akun tetap aktif
+        $this->actingAs($this->admin)
+            ->patchJson("/users/{$surveyor->id}/toggle-aktif")
+            ->assertStatus(422);
+
+        $this->assertTrue($surveyor->fresh()->is_aktif);
+    }
+
+    public function test_nonaktifkan_surveyor_dengan_tugas_aktif_mengalihkan_tugas_ke_pengganti_di_wilayah_sama(): void
+    {
+        $surveyorRole = Role::where('kode', 'surveyor')->firstOrFail();
+
+        $kabSby = Wilayah::create(['kode' => '3578', 'nama' => 'Kota Surabaya', 'tingkat' => Wilayah::TINGKAT_KABUPATEN_KOTA]);
+        $kabSby->update(['path' => '/' . $kabSby->id]);
+
+        $kabSda = Wilayah::create(['kode' => '3515', 'nama' => 'Kabupaten Sidoarjo', 'tingkat' => Wilayah::TINGKAT_KABUPATEN_KOTA]);
+        $kabSda->update(['path' => '/' . $kabSda->id]);
+
+        $surveyorLama = User::factory()->create([
+            'nama'       => 'Surveyor Lama SBY',
+            'username'   => 'surveyor_lama_sby',
+            'role_id'    => $surveyorRole->id,
+            'wilayah_id' => $kabSby->id,
+            'is_aktif'   => true,
+        ]);
+
+        $surveyorPengganti = User::factory()->create([
+            'nama'       => 'Surveyor Pengganti SBY',
+            'username'   => 'surveyor_pengganti_sby',
+            'role_id'    => $surveyorRole->id,
+            'wilayah_id' => $kabSby->id,
+            'is_aktif'   => true,
+        ]);
+
+        $surveyorWilayahLain = User::factory()->create([
+            'nama'       => 'Surveyor Sidoarjo',
+            'username'   => 'surveyor_sda_lain',
+            'role_id'    => $surveyorRole->id,
+            'wilayah_id' => $kabSda->id,
+            'is_aktif'   => true,
+        ]);
+
+        $rumahAktif = RumahWarga::create([
+            'kode_registrasi'      => 'RUMAH-TURN-002',
+            'nama_kepala_keluarga' => 'Warga Aktif',
+            'nik_enc'              => encrypt('3578010000000401'),
+            'nik_hash'             => hash_hmac('sha256', '3578010000000401', config('app.key')),
+            'no_kk_enc'            => encrypt('3578010000000402'),
+            'no_kk_hash'           => hash_hmac('sha256', '3578010000000402', config('app.key')),
+            'alamat'               => 'Jl. Aktif No. 1',
+            'wilayah_id'           => $kabSby->id,
+            'surveyor_id'          => $surveyorLama->id,
+            'status'               => RumahWarga::STATUS_DALAM_RENOVASI,
+        ]);
+
+        $rumahSelesai = RumahWarga::create([
+            'kode_registrasi'      => 'RUMAH-TURN-003',
+            'nama_kepala_keluarga' => 'Warga Selesai',
+            'nik_enc'              => encrypt('3578010000000403'),
+            'nik_hash'             => hash_hmac('sha256', '3578010000000403', config('app.key')),
+            'no_kk_enc'            => encrypt('3578010000000404'),
+            'no_kk_hash'           => hash_hmac('sha256', '3578010000000404', config('app.key')),
+            'alamat'               => 'Jl. Selesai No. 2',
+            'wilayah_id'           => $kabSby->id,
+            'surveyor_id'          => $surveyorLama->id,
+            'status'               => RumahWarga::STATUS_SELESAI,
+        ]);
+
+        // Info turnover menunjukkan modal turnover dengan pengganti hanya dari Surabaya
+        $infoRes = $this->actingAs($this->admin)->getJson("/users/{$surveyorLama->id}/turnover-info");
+        $infoRes->assertOk()
+            ->assertJsonPath('modal_type', 'turnover')
+            ->assertJsonPath('active_tasks_count', 1);
+        $this->assertEquals([$surveyorPengganti->id], collect($infoRes->json('replacements'))->pluck('id')->all());
+
+        // Tanpa memilih pengganti -> ditolak 422
+        $this->actingAs($this->admin)
+            ->patchJson("/users/{$surveyorLama->id}/toggle-aktif")
+            ->assertStatus(422);
+
+        // Pengganti beda kabupaten -> ditolak 422
+        $this->actingAs($this->admin)
+            ->patchJson("/users/{$surveyorLama->id}/toggle-aktif", [
+                'replacement_surveyor_id' => $surveyorWilayahLain->id,
+            ])
+            ->assertStatus(422);
+
+        // Pengganti valid di kabupaten yang sama -> berhasil alihkan tugas aktif & nonaktifkan
+        $this->actingAs($this->admin)
+            ->patchJson("/users/{$surveyorLama->id}/toggle-aktif", [
+                'replacement_surveyor_id' => $surveyorPengganti->id,
+            ])
+            ->assertOk()
+            ->assertJsonPath('is_aktif', false)
+            ->assertJsonPath('turnover.transferred_count', 1);
+
+        $this->assertFalse($surveyorLama->fresh()->is_aktif);
+        $this->assertEquals($surveyorPengganti->id, $rumahAktif->fresh()->surveyor_id);
+        // Rumah yang sudah Selesai tetap menyimpan riwayat surveyor lama
+        $this->assertEquals($surveyorLama->id, $rumahSelesai->fresh()->surveyor_id);
+
+        $this->assertDatabaseHas('audit_log', [
+            'aksi'       => AuditLog::AKSI['SURVEYOR_TURNOVER'],
+            'entitas'    => 'users',
+            'entitas_id' => $surveyorLama->id,
         ]);
     }
 }

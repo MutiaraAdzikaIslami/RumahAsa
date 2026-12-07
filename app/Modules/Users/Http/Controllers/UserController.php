@@ -208,6 +208,11 @@ class UserController extends Controller
             ->with('generated_username', $user->username);
     }
 
+    public function turnoverInfo(User $user): JsonResponse
+    {
+        return response()->json($this->userService->getTurnoverInfo($user));
+    }
+
     public function toggleAktif(Request $request, User $user): JsonResponse|RedirectResponse
     {
         if ($user->id === Auth::id()) {
@@ -217,24 +222,34 @@ class UserController extends Controller
                 : back()->with('error', $msg);
         }
 
+        $replacementSurveyorId = $request->filled('replacement_surveyor_id')
+            ? (int) $request->input('replacement_surveyor_id')
+            : null;
+
         try {
-            $updated = $this->userService->toggleAktif($user);
+            $updated = $this->userService->toggleAktif($user, $replacementSurveyorId);
         } catch (\RuntimeException $e) {
             return $request->wantsJson()
                 ? response()->json(['message' => $e->getMessage()], 422)
                 : back()->with('error', $e->getMessage());
         }
 
+        $turnover = $updated->getAttribute('turnover_meta');
+        $successMessage = $turnover
+            ? "Surveyor '{$updated->nama}' dinonaktifkan dan {$turnover['transferred_count']} tugas aktif dialihkan ke '{$turnover['replacement_surveyor_nama']}'."
+            : "Status aktif user '{$updated->nama}' diubah.";
+
         if ($request->wantsJson()) {
             return response()->json([
-                'message'  => "Status aktif user '{$updated->nama}' diubah.",
+                'message'  => $successMessage,
                 'is_aktif' => $updated->is_aktif,
+                'turnover' => $turnover,
                 'user'     => $updated->load(['role', 'wilayah']),
             ]);
         }
 
         return redirect()
             ->route('users.index')
-            ->with('success', "Status aktif user '{$updated->nama}' diubah.");
+            ->with('success', $successMessage);
     }
 }

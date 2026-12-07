@@ -13,6 +13,7 @@ Route::get('/roles',      [RoleController::class, 'index'])->name('roles');
 Route::get('/',                      [UserController::class, 'index'])->name('index');
 Route::get('/create',                [UserController::class, 'create'])->name('create');
 Route::get('/{user}/edit',           [UserController::class, 'edit'])->name('edit');
+Route::get('/{user}/turnover-info',  [UserController::class, 'turnoverInfo'])->name('turnover-info');
 Route::get('/{user}',                [UserController::class, 'show'])->name('show');
 Route::post('/',                     [UserController::class, 'store'])->name('store');
 Route::put('/{user}',                [UserController::class, 'update'])->name('update');

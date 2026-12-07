@@ -4,7 +4,7 @@
 @section('header', 'Data User')
 
 @section('content')
-<div class="space-y-6">
+<div x-data="userDeactivationFlow()" @keydown.escape.window="closeModal()" class="space-y-6">
     <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
             <p class="text-xs font-semibold uppercase tracking-wider text-gold-600">Administrasi Akses</p>
@@ -129,6 +129,23 @@
                                         <i data-lucide="pencil" class="h-3.5 w-3.5"></i>
                                     </a>
                                     @if ($u->id !== auth()->id())
+                                        @if ($u->is_aktif)
+                                            <button type="button"
+                                                    @click="openDeactivate({{ $u->id }}, @js($u->nama), '{{ route('users.turnover-info', $u) }}', '{{ route('users.toggle-aktif', $u) }}')"
+                                                    class="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-2.5 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50"
+                                                    title="Nonaktifkan Akun">
+                                                <i data-lucide="user-x" class="h-3.5 w-3.5"></i>
+                                            </button>
+                                        @else
+                                            <form method="POST" action="{{ route('users.toggle-aktif', $u) }}" onsubmit="return confirm('Aktifkan kembali akun {{ $u->nama }}?')" class="inline">
+                                                @csrf @method('PATCH')
+                                                <button type="submit"
+                                                        class="inline-flex items-center gap-1 rounded-lg border border-emerald-200 px-2.5 py-1.5 text-xs font-medium text-emerald-700 hover:bg-emerald-50"
+                                                        title="Aktifkan Akun">
+                                                    <i data-lucide="user-check" class="h-3.5 w-3.5"></i>
+                                                </button>
+                                            </form>
+                                        @endif
                                         <form method="POST" action="{{ route('users.reset-password', $u) }}" onsubmit="return confirm('Reset password untuk user {{ $u->nama }}?')" class="inline">
                                             @csrf
                                             <button type="submit" class="inline-flex items-center gap-1 rounded-lg border border-amber-200 px-2.5 py-1.5 text-xs font-medium text-amber-700 hover:bg-amber-50" title="Reset Password">
@@ -138,7 +155,7 @@
                                         <form method="POST" action="{{ route('users.destroy', $u) }}" onsubmit="return confirm('Hapus user ini?')" class="inline">
                                             @csrf @method('DELETE')
                                             <button type="submit" class="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50" title="Hapus">
-                                                <i data-lucide="x" class="h-3.5 w-3.5"></i>
+                                                <i data-lucide="trash-2" class="h-3.5 w-3.5"></i>
                                             </button>
                                         </form>
                                     @endif
@@ -169,7 +186,197 @@
             </div>
         @endif
     </div>
+
+    {{-- ===================================================================== --}}
+    {{-- MODAL PENONAKTIFAN & TURNOVER SURVEYOR (SCRUM-189, 3 Kondisi Mockup)  --}}
+    {{-- ===================================================================== --}}
+    <div x-show="modalOpen" x-cloak x-transition.opacity.duration.150ms
+         class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+
+        {{-- Loading state --}}
+        <div x-show="loading" class="w-full max-w-sm rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 text-center space-y-2">
+            <p class="text-sm font-semibold text-slate-800">Memeriksa tugas aktif akun...</p>
+            <p class="text-xs text-slate-500">Mohon tunggu sebentar.</p>
+        </div>
+
+        {{-- MODAL 1: Nonaktifkan Akun? (Tanpa tugas aktif / non-surveyor) --}}
+        <div x-show="!loading && info && info.modal_type === 'simple_deactivate'"
+             @click.away="closeModal()"
+             class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Nonaktifkan Akun?</h3>
+                <p class="mt-1.5 text-sm text-slate-600 leading-relaxed">
+                    Akun <strong class="text-slate-900" x-text="info?.nama"></strong> tidak akan bisa masuk ke sistem sampai diaktifkan kembali oleh Admin.
+                </p>
+            </div>
+            <form method="POST" :action="actionUrl" class="flex items-center justify-end gap-2.5 pt-2">
+                @csrf
+                @method('PATCH')
+                <button type="button" @click="closeModal()"
+                        class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
+                    Batal
+                </button>
+                <button type="submit"
+                        class="rounded-xl bg-rose-600 px-5 py-2 text-xs font-semibold text-white hover:bg-rose-700 transition shadow-sm">
+                    Nonaktifkan
+                </button>
+            </form>
+        </div>
+
+        {{-- MODAL 2: Alihkan Tugas Sebelum Nonaktifkan (Ada tugas aktif & ada pengganti) --}}
+        <div x-show="!loading && info && info.modal_type === 'turnover'"
+             @click.away="closeModal()"
+             class="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div>
+                <h3 class="text-lg font-bold text-slate-900">Alihkan Tugas Sebelum Nonaktifkan</h3>
+                <p class="mt-1 text-xs text-slate-500 leading-relaxed">
+                    <strong class="text-slate-800" x-text="info?.nama"></strong> masih memiliki tugas aktif di <strong class="text-slate-800" x-text="info?.wilayah_nama"></strong> yang perlu dialihkan sebelum akun dinonaktifkan.
+                </p>
+            </div>
+
+            {{-- Kotak Ringkasan Tugas Aktif --}}
+            <div class="rounded-xl border border-emerald-200/80 bg-emerald-50/70 p-4 space-y-1.5 text-xs text-emerald-950">
+                <p class="font-bold flex items-center gap-1.5">
+                    <span>Total <span x-text="info?.active_tasks_count"></span> tugas rumah aktif:</span>
+                </p>
+                <ul class="list-disc list-inside space-y-0.5 text-emerald-800">
+                    <li><span x-text="info?.summary?.belum_disurvei"></span> rumah tahap Draf / Perlu Perbaikan</li>
+                    <li><span x-text="info?.summary?.sedang_diproses"></span> rumah tahap Diajukan / Penerima Bantuan / Dalam Renovasi</li>
+                </ul>
+            </div>
+
+            <form method="POST" :action="actionUrl" class="space-y-4">
+                @csrf
+                @method('PATCH')
+                <div class="space-y-2">
+                    <p class="text-xs font-semibold text-slate-700">
+                        Pilih surveyor pengganti di <span x-text="info?.wilayah_nama"></span>:
+                    </p>
+                    <div class="max-h-56 overflow-y-auto space-y-2 pr-1">
+                        <template x-for="rep in (info?.replacements || [])" :key="rep.id">
+                            <label :class="String(selectedReplacementId) === String(rep.id) ? 'border-forest-700 bg-emerald-50/40 ring-1 ring-forest-700' : 'border-slate-200 hover:bg-slate-50'"
+                                   class="flex items-center justify-between gap-3 rounded-xl border p-3.5 cursor-pointer transition">
+                                <div class="flex items-center gap-3 min-w-0">
+                                    <input type="radio"
+                                           name="replacement_surveyor_id"
+                                           :value="rep.id"
+                                           x-model="selectedReplacementId"
+                                           required
+                                           class="h-4 w-4 text-forest-700 focus:ring-forest-600">
+                                    <div class="min-w-0">
+                                        <p class="text-sm font-bold text-slate-900 truncate" x-text="rep.nama"></p>
+                                        <p class="text-[11px] text-slate-500 truncate">
+                                            <span x-text="rep.wilayah_nama"></span> &middot; <span x-text="rep.tugas_aktif_count"></span> tugas aktif saat ini
+                                        </p>
+                                    </div>
+                                </div>
+                                <span class="shrink-0 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">Aktif</span>
+                            </label>
+                        </template>
+                    </div>
+                </div>
+
+                <p class="text-[11px] text-slate-500">
+                    Semua tugas aktif milik <span class="font-semibold text-slate-700" x-text="info?.nama"></span> akan langsung dipindahkan ke surveyor terpilih dan dicatat di Audit Log.
+                </p>
+
+                <div class="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                    <button type="button" @click="closeModal()"
+                            class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
+                        Batal
+                    </button>
+                    <button type="submit"
+                            :disabled="!selectedReplacementId"
+                            class="rounded-xl bg-forest-700 px-5 py-2 text-xs font-semibold text-white hover:bg-forest-800 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-sm">
+                        Alihkan &amp; Nonaktifkan
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        {{-- MODAL 3: Tidak Ada Surveyor Pengganti (Blokir Penonaktifan Sementara) --}}
+        <div x-show="!loading && info && info.modal_type === 'no_replacement'"
+             @click.away="closeModal()"
+             class="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border border-slate-200 space-y-4">
+            <div class="flex items-start gap-3">
+                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-700">
+                    <i data-lucide="alert-triangle" class="h-5 w-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-slate-900">Tidak Ada Surveyor Pengganti</h3>
+                    <p class="mt-1 text-xs text-slate-600 leading-relaxed">
+                        <strong class="text-slate-900" x-text="info?.nama"></strong> tidak dapat dinonaktifkan sementara karena masih memiliki <strong x-text="info?.active_tasks_count"></strong> tugas aktif dan belum ada surveyor aktif lain di <strong x-text="info?.wilayah_nama"></strong>.
+                    </p>
+                </div>
+            </div>
+
+            <div class="rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600 leading-relaxed">
+                Tambahkan atau aktifkan surveyor lain pada wilayah <strong class="text-slate-800" x-text="info?.wilayah_nama"></strong> terlebih dahulu agar tugas dapat dialihkan dengan aman.
+            </div>
+
+            <div class="flex items-center justify-end gap-2.5 pt-2">
+                <button type="button" @click="closeModal()"
+                        class="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition">
+                    Tutup
+                </button>
+                <a href="{{ route('users.create') }}"
+                   class="inline-flex items-center gap-1.5 rounded-xl bg-forest-700 px-5 py-2 text-xs font-semibold text-white hover:bg-forest-800 transition shadow-sm">
+                    Tambah Surveyor
+                </a>
+            </div>
+        </div>
+    </div>
 </div>
+
+@push('scripts')
+<script>
+function userDeactivationFlow() {
+    return {
+        modalOpen: false,
+        loading: false,
+        info: null,
+        actionUrl: '',
+        selectedReplacementId: '',
+
+        async openDeactivate(userId, userName, infoUrl, toggleUrl) {
+            this.modalOpen = true;
+            this.loading = true;
+            this.info = null;
+            this.actionUrl = toggleUrl;
+            this.selectedReplacementId = '';
+
+            try {
+                const res = await fetch(infoUrl, {
+                    headers: { 'Accept': 'application/json' },
+                });
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                const data = await res.json();
+                this.info = data;
+                if (data.replacements && data.replacements.length > 0) {
+                    this.selectedReplacementId = String(data.replacements[0].id);
+                }
+            } catch (err) {
+                console.error('Gagal mengambil info turnover:', err);
+                this.info = {
+                    nama: userName,
+                    modal_type: 'simple_deactivate',
+                };
+            } finally {
+                this.loading = false;
+                if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                    setTimeout(() => window.lucide.createIcons(), 30);
+                }
+            }
+        },
+
+        closeModal() {
+            this.modalOpen = false;
+            this.loading = false;
+        },
+    };
+}
+</script>
+@endpush
 
 {{-- Pop-Up Modal Password Sementara (Create & Reset Password) --}}
 @if (session('generated_password'))

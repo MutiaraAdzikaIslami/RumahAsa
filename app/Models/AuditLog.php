@@ -42,6 +42,7 @@ class AuditLog extends Model
         'USER_ACTIVATE'             => 'USER_ACTIVATE',
         'USER_DELETE'               => 'USER_DELETE',
         'USER_RESTORE'              => 'USER_RESTORE',
+        'SURVEYOR_TURNOVER'         => 'SURVEYOR_TURNOVER',
         // Wilayah
         'WILAYAH_CREATE'            => 'WILAYAH_CREATE',
         'WILAYAH_UPDATE'             => 'WILAYAH_UPDATE',
