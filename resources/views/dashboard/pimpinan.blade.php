@@ -95,6 +95,7 @@
         'role' => 'pimpinan',
         'subtitle' => 'Sebaran status rumah di seluruh wilayah.',
         'wilayahList' => $wilayahList,
+        'wilayahHierarchy' => $wilayahHierarchy,
         'sumberProgramList' => $sumberProgramList,
     ])
 

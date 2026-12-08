@@ -240,6 +240,7 @@
         'role' => 'surveyor',
         'subtitle' => 'Sebaran rumah di wilayah tugas Anda.',
         'wilayahList' => $wilayahList,
+        'wilayahHierarchy' => $wilayahHierarchy,
         'sumberProgramList' => $sumberProgramList,
         'surveyorWilayah' => $wilayah,
     ])

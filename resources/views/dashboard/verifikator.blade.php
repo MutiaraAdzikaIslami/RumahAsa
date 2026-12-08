@@ -216,6 +216,7 @@
         'role' => 'verifikator',
         'subtitle' => 'Sebaran rumah menurut status: sedang disurvei, sedang renovasi, dan selesai.',
         'wilayahList' => $wilayahList,
+        'wilayahHierarchy' => $wilayahHierarchy,
         'sumberProgramList' => $sumberProgramList,
     ])
 

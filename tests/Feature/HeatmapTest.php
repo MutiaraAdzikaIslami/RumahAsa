@@ -496,4 +496,126 @@ class HeatmapTest extends TestCase
         $this->assertTrue($points->contains(fn ($p) => round($p['lat'], 3) === -7.251));
         $this->assertFalse($points->contains(fn ($p) => round($p['lat'], 3) === -7.299));
     }
+
+    public function test_heatmap_filter_berjenjang_provinsi_kabupaten_kecamatan_kelurahan_untuk_semua_role(): void
+    {
+        $provinsi = Wilayah::create([
+            'kode' => 'PROV-JT-'.uniqid(),
+            'nama' => 'Jawa Timur Uji',
+            'tingkat' => Wilayah::TINGKAT_PROVINSI,
+            'is_aktif' => true,
+        ]);
+        $provinsi->update(['path' => '/'.$provinsi->id]);
+
+        $kabupaten = Wilayah::create([
+            'kode' => 'KAB-SBY-'.uniqid(),
+            'nama' => 'Kota Surabaya Uji',
+            'tingkat' => Wilayah::TINGKAT_KABUPATEN_KOTA,
+            'parent_id' => $provinsi->id,
+            'is_aktif' => true,
+        ]);
+        $kabupaten->update(['path' => $provinsi->path.'/'.$kabupaten->id]);
+
+        $kec1 = Wilayah::create([
+            'kode' => 'KEC-RKT-'.uniqid(),
+            'nama' => 'Rungkut Uji',
+            'tingkat' => Wilayah::TINGKAT_KECAMATAN,
+            'parent_id' => $kabupaten->id,
+            'is_aktif' => true,
+        ]);
+        $kec1->update(['path' => $kabupaten->path.'/'.$kec1->id]);
+
+        $kel1 = Wilayah::create([
+            'kode' => 'KEL-KDB-'.uniqid(),
+            'nama' => 'Kedung Baruk Uji',
+            'tingkat' => Wilayah::TINGKAT_KELURAHAN,
+            'parent_id' => $kec1->id,
+            'is_aktif' => true,
+        ]);
+        $kel1->update(['path' => $kec1->path.'/'.$kel1->id]);
+
+        $kec2 = Wilayah::create([
+            'kode' => 'KEC-BBT-'.uniqid(),
+            'nama' => 'Bubutan Uji',
+            'tingkat' => Wilayah::TINGKAT_KECAMATAN,
+            'parent_id' => $kabupaten->id,
+            'is_aktif' => true,
+        ]);
+        $kec2->update(['path' => $kabupaten->path.'/'.$kec2->id]);
+
+        $kel2 = Wilayah::create([
+            'kode' => 'KEL-GDH-'.uniqid(),
+            'nama' => 'Gundih Uji',
+            'tingkat' => Wilayah::TINGKAT_KELURAHAN,
+            'parent_id' => $kec2->id,
+            'is_aktif' => true,
+        ]);
+        $kel2->update(['path' => $kec2->path.'/'.$kel2->id]);
+
+        $surveyorSby = User::create([
+            'nama' => 'Surveyor Surabaya',
+            'username' => 'surveyor_sby_'.uniqid(),
+            'email' => 'surveyor_sby_'.uniqid().'@test.local',
+            'password' => bcrypt('password123'),
+            'role_id' => $this->roleSurveyor->id,
+            'wilayah_id' => $kabupaten->id,
+            'must_change_password' => false,
+            'is_aktif' => true,
+        ]);
+
+        $this->createRumah([
+            'wilayah_id' => $kel1->id,
+            'surveyor_id' => $surveyorSby->id,
+            'status' => 'Diajukan',
+            'latitude' => -7.311,
+            'longitude' => 112.781,
+        ]);
+
+        $this->createRumah([
+            'wilayah_id' => $kel2->id,
+            'surveyor_id' => $surveyorSby->id,
+            'status' => 'Diajukan',
+            'latitude' => -7.245,
+            'longitude' => 112.731,
+        ]);
+
+        // Verifikator & Pimpinan melihat 4 dropdown terpisah
+        foreach ([$this->verifikator, $this->pimpinan] as $actor) {
+            $this->actingAs($actor)
+                ->get(route('dashboard'))
+                ->assertOk()
+                ->assertSee('heatmap-filter-provinsi')
+                ->assertSee('heatmap-filter-kabupaten')
+                ->assertSee('heatmap-filter-kecamatan')
+                ->assertSee('heatmap-filter-kelurahan')
+                ->assertSee('Jawa Timur Uji')
+                ->assertSee('Kota Surabaya Uji');
+        }
+
+        // Surveyor melihat Provinsi & Kabupaten terkunci ke wilayah tugasnya
+        $respSurveyor = $this->actingAs($surveyorSby)->get(route('dashboard'));
+        $respSurveyor->assertOk()
+            ->assertSee('heatmap-filter-provinsi')
+            ->assertSee('heatmap-filter-kabupaten')
+            ->assertSee('heatmap-filter-kecamatan')
+            ->assertSee('heatmap-filter-kelurahan')
+            ->assertSee('"locked_provinsi_id":'.$provinsi->id, false)
+            ->assertSee('"locked_kabupaten_id":'.$kabupaten->id, false);
+
+        // API heatmap mendukung parameter berjenjang provinsi_id, kabupaten_id, kecamatan_id, kelurahan_id
+        $this->actingAs($this->verifikator)
+            ->getJson(route('heatmap.data', ['provinsi_id' => $provinsi->id]))
+            ->assertOk()
+            ->assertJsonPath('counts.sedang_disurvei', 2);
+
+        $this->actingAs($this->verifikator)
+            ->getJson(route('heatmap.data', ['provinsi_id' => $provinsi->id, 'kabupaten_id' => $kabupaten->id, 'kecamatan_id' => $kec1->id]))
+            ->assertOk()
+            ->assertJsonPath('counts.sedang_disurvei', 1);
+
+        $this->actingAs($surveyorSby)
+            ->getJson(route('heatmap.data', ['kecamatan_id' => $kec2->id, 'kelurahan_id' => $kel2->id]))
+            ->assertOk()
+            ->assertJsonPath('counts.sedang_disurvei', 1);
+    }
 }
