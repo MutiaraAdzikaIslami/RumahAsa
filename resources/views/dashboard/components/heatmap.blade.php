@@ -3,19 +3,34 @@
     'role' => 'verifikator',
     'subtitle' => 'Sebaran rumah menurut status: sedang disurvei, sedang renovasi, dan selesai.',
     'wilayahList' => [],
+    'wilayahHierarchy' => null,
     'sumberProgramList' => ['APBN', 'APBD'],
     'surveyorWilayah' => null,
 ])
 
-<div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-6 mb-8" id="heatmap-component">
-    {{-- Header & Filters --}}
-    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+@php
+    $hierarchy = $wilayahHierarchy ?? [
+        'provinsi' => [],
+        'kabupaten' => [],
+        'kecamatan' => [],
+        'kelurahan' => [],
+        'locked_provinsi_id' => null,
+        'locked_kabupaten_id' => null,
+        'locked_kecamatan_id' => null,
+        'locked_kelurahan_id' => null,
+    ];
+    $isSurveyorHeatmap = $role === 'surveyor';
+@endphp
+
+<div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-6 mb-8" id="heatmap-component">
+    {{-- Header & Filter Periode/Program --}}
+    <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
         <div>
             <h2 class="text-xl font-bold text-slate-900">Heatmap Status Rumah</h2>
             <p class="text-sm text-slate-500 mt-0.5">{{ $subtitle }}</p>
         </div>
 
-        {{-- Filter Controls --}}
+        {{-- Filter Triwulan & Sumber Program --}}
         <div class="flex flex-wrap items-center gap-2.5">
             {{-- Filter Triwulan --}}
             <div class="relative">
@@ -29,26 +44,6 @@
                 <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
             </div>
 
-            {{-- Filter Wilayah --}}
-            <div class="relative">
-                @if ($role === 'surveyor')
-                    <select id="heatmap-filter-wilayah" class="appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium rounded-lg pl-3 pr-8 py-2 max-w-[240px] truncate focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer">
-                        <option value="">{{ $surveyorWilayah ? 'Semua di ' . $surveyorWilayah->nama : 'Wilayah Tugas' }}</option>
-                        @foreach ($wilayahList as $w)
-                            <option value="{{ $w->id }}">{{ $w->display_nama ?? $w->nama }}</option>
-                        @endforeach
-                    </select>
-                @else
-                    <select id="heatmap-filter-wilayah" class="appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium rounded-lg pl-3 pr-8 py-2 max-w-[260px] truncate focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer">
-                        <option value="">Semua Wilayah</option>
-                        @foreach ($wilayahList as $w)
-                            <option value="{{ $w->id }}">{{ $w->display_nama ?? $w->nama }}</option>
-                        @endforeach
-                    </select>
-                @endif
-                <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-            </div>
-
             {{-- Filter Sumber Program --}}
             <div class="relative">
                 <select id="heatmap-filter-sumber-program" class="appearance-none bg-slate-50 border border-slate-200 text-slate-700 text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:ring-2 focus:ring-emerald-500 focus:outline-none cursor-pointer">
@@ -58,6 +53,91 @@
                     @endforeach
                 </select>
                 <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            </div>
+
+            {{-- Reset Filter --}}
+            <button type="button" id="heatmap-reset-filter-btn"
+                class="hidden items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition cursor-pointer">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                <span>Reset Filter</span>
+            </button>
+        </div>
+    </div>
+
+    {{-- SCRUM-198: Filter Wilayah Berjenjang (Provinsi -> Kabupaten/Kota -> Kecamatan -> Kelurahan) --}}
+    <div class="bg-slate-50/80 border border-slate-200/80 rounded-xl p-3.5 mb-5">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <i data-lucide="map" class="w-3.5 h-3.5 text-emerald-700"></i>
+                <span>Filter Wilayah Berjenjang</span>
+            </div>
+            @if ($isSurveyorHeatmap && $surveyorWilayah)
+                <span class="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                    <i data-lucide="lock" class="w-3 h-3"></i>
+                    Wilayah Tugas: {{ $surveyorWilayah->nama }}
+                </span>
+            @endif
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {{-- 1. Provinsi --}}
+            <div>
+                <label for="heatmap-filter-provinsi" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                    Provinsi
+                </label>
+                <div class="relative">
+                    <select id="heatmap-filter-provinsi"
+                        @if ($hierarchy['locked_provinsi_id']) disabled @endif
+                        class="w-full appearance-none {{ $hierarchy['locked_provinsi_id'] ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : 'bg-white text-slate-700 cursor-pointer' }} border border-slate-200 text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:ring-2 focus:ring-emerald-500 focus:outline-none truncate">
+                        <option value="">Semua Provinsi</option>
+                    </select>
+                    <i data-lucide="{{ $hierarchy['locked_provinsi_id'] ? 'lock' : 'chevron-down' }}" class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                </div>
+            </div>
+
+            {{-- 2. Kabupaten/Kota --}}
+            <div>
+                <label for="heatmap-filter-kabupaten" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                    Kabupaten / Kota
+                </label>
+                <div class="relative">
+                    <select id="heatmap-filter-kabupaten"
+                        @if ($hierarchy['locked_kabupaten_id']) disabled @endif
+                        class="w-full appearance-none {{ $hierarchy['locked_kabupaten_id'] ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : 'bg-white text-slate-700 cursor-pointer disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed' }} border border-slate-200 text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:ring-2 focus:ring-emerald-500 focus:outline-none truncate">
+                        <option value="">Semua Kabupaten/Kota</option>
+                    </select>
+                    <i data-lucide="{{ $hierarchy['locked_kabupaten_id'] ? 'lock' : 'chevron-down' }}" class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                </div>
+            </div>
+
+            {{-- 3. Kecamatan --}}
+            <div>
+                <label for="heatmap-filter-kecamatan" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                    Kecamatan
+                </label>
+                <div class="relative">
+                    <select id="heatmap-filter-kecamatan"
+                        @if ($hierarchy['locked_kecamatan_id']) disabled @endif
+                        class="w-full appearance-none {{ $hierarchy['locked_kecamatan_id'] ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : 'bg-white text-slate-700 cursor-pointer disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed' }} border border-slate-200 text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:ring-2 focus:ring-emerald-500 focus:outline-none truncate">
+                        <option value="">Semua Kecamatan</option>
+                    </select>
+                    <i data-lucide="{{ $hierarchy['locked_kecamatan_id'] ? 'lock' : 'chevron-down' }}" class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                </div>
+            </div>
+
+            {{-- 4. Kelurahan/Desa --}}
+            <div>
+                <label for="heatmap-filter-kelurahan" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                    Kelurahan / Desa
+                </label>
+                <div class="relative">
+                    <select id="heatmap-filter-kelurahan"
+                        @if ($hierarchy['locked_kelurahan_id']) disabled @endif
+                        class="w-full appearance-none {{ $hierarchy['locked_kelurahan_id'] ? 'bg-slate-100 text-slate-600 cursor-not-allowed' : 'bg-white text-slate-700 cursor-pointer disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed' }} border border-slate-200 text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:ring-2 focus:ring-emerald-500 focus:outline-none truncate">
+                        <option value="">Semua Kelurahan/Desa</option>
+                    </select>
+                    <i data-lucide="{{ $hierarchy['locked_kelurahan_id'] ? 'lock' : 'chevron-down' }}" class="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+                </div>
             </div>
         </div>
     </div>
@@ -310,12 +390,131 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Ambil Elemen Filter & UI
     const filterTriwulan = document.getElementById('heatmap-filter-triwulan');
-    const filterWilayah = document.getElementById('heatmap-filter-wilayah');
+    const filterProvinsi = document.getElementById('heatmap-filter-provinsi');
+    const filterKabupaten = document.getElementById('heatmap-filter-kabupaten');
+    const filterKecamatan = document.getElementById('heatmap-filter-kecamatan');
+    const filterKelurahan = document.getElementById('heatmap-filter-kelurahan');
     const filterSumberProgram = document.getElementById('heatmap-filter-sumber-program');
+    const resetFilterBtn = document.getElementById('heatmap-reset-filter-btn');
     const emptyStateEl = document.getElementById('heatmap-empty-state');
     const emptyTextEl = document.getElementById('heatmap-empty-text');
     const scopeTextEl = document.getElementById('heatmap-scope-text');
     const refocusBtn = document.getElementById('heatmap-refocus-btn');
+
+    // Hierarki Wilayah Berjenjang (hanya wilayah yang memiliki data rumah / wilayah tugas)
+    const wilayahHierarchy = @json($hierarchy);
+    const lockedProvinsiId = wilayahHierarchy.locked_provinsi_id ? String(wilayahHierarchy.locked_provinsi_id) : '';
+    const lockedKabupatenId = wilayahHierarchy.locked_kabupaten_id ? String(wilayahHierarchy.locked_kabupaten_id) : '';
+    const lockedKecamatanId = wilayahHierarchy.locked_kecamatan_id ? String(wilayahHierarchy.locked_kecamatan_id) : '';
+    const lockedKelurahanId = wilayahHierarchy.locked_kelurahan_id ? String(wilayahHierarchy.locked_kelurahan_id) : '';
+
+    function populateSelect(selectEl, items, placeholder, selectedValue, isLocked) {
+        if (!selectEl) return;
+        selectEl.innerHTML = '';
+        const defaultOpt = document.createElement('option');
+        defaultOpt.value = '';
+        defaultOpt.textContent = placeholder;
+        selectEl.appendChild(defaultOpt);
+
+        items.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = String(item.id);
+            opt.textContent = item.nama;
+            if (selectedValue && String(item.id) === String(selectedValue)) {
+                opt.selected = true;
+            }
+            selectEl.appendChild(opt);
+        });
+
+        if (isLocked) {
+            selectEl.disabled = true;
+        } else {
+            selectEl.disabled = items.length === 0;
+        }
+    }
+
+    function syncCascadingDropdowns(preserveChildSelection = false) {
+        const provItems = wilayahHierarchy.provinsi || [];
+        const currentProv = lockedProvinsiId || (filterProvinsi ? filterProvinsi.value : '');
+        populateSelect(filterProvinsi, provItems, 'Semua Provinsi', currentProv, Boolean(lockedProvinsiId));
+
+        // Kabupaten/Kota mengikuti Provinsi terpilih (atau semua jika tidak ada data provinsi pada kasus uji)
+        let kabItems = wilayahHierarchy.kabupaten || [];
+        const effectiveProv = filterProvinsi ? filterProvinsi.value : '';
+        if (effectiveProv) {
+            kabItems = kabItems.filter(k => String(k.parent_id) === String(effectiveProv));
+        } else if (provItems.length > 0 && !lockedKabupatenId) {
+            kabItems = [];
+        }
+        const currentKab = lockedKabupatenId || (preserveChildSelection && filterKabupaten ? filterKabupaten.value : '');
+        const validKab = kabItems.some(k => String(k.id) === String(currentKab)) ? currentKab : '';
+        populateSelect(
+            filterKabupaten,
+            kabItems,
+            effectiveProv || provItems.length === 0 ? 'Semua Kabupaten/Kota' : 'Pilih Provinsi dahulu',
+            validKab,
+            Boolean(lockedKabupatenId)
+        );
+
+        // Kecamatan mengikuti Kabupaten/Kota terpilih
+        let kecItems = wilayahHierarchy.kecamatan || [];
+        const effectiveKab = filterKabupaten ? filterKabupaten.value : '';
+        if (effectiveKab) {
+            kecItems = kecItems.filter(k => String(k.parent_id) === String(effectiveKab));
+        } else if ((wilayahHierarchy.kabupaten || []).length > 0 && !lockedKecamatanId) {
+            kecItems = [];
+        }
+        const currentKec = lockedKecamatanId || (preserveChildSelection && filterKecamatan ? filterKecamatan.value : '');
+        const validKec = kecItems.some(k => String(k.id) === String(currentKec)) ? currentKec : '';
+        populateSelect(
+            filterKecamatan,
+            kecItems,
+            effectiveKab || (wilayahHierarchy.kabupaten || []).length === 0 ? 'Semua Kecamatan' : 'Pilih Kab/Kota dahulu',
+            validKec,
+            Boolean(lockedKecamatanId)
+        );
+
+        // Kelurahan mengikuti Kecamatan terpilih
+        let kelItems = wilayahHierarchy.kelurahan || [];
+        const effectiveKec = filterKecamatan ? filterKecamatan.value : '';
+        if (effectiveKec) {
+            kelItems = kelItems.filter(k => String(k.parent_id) === String(effectiveKec));
+        } else if ((wilayahHierarchy.kecamatan || []).length > 0 && !lockedKelurahanId) {
+            kelItems = [];
+        }
+        const currentKel = lockedKelurahanId || (preserveChildSelection && filterKelurahan ? filterKelurahan.value : '');
+        const validKel = kelItems.some(k => String(k.id) === String(currentKel)) ? currentKel : '';
+        populateSelect(
+            filterKelurahan,
+            kelItems,
+            effectiveKec || (wilayahHierarchy.kecamatan || []).length === 0 ? 'Semua Kelurahan/Desa' : 'Pilih Kecamatan dahulu',
+            validKel,
+            Boolean(lockedKelurahanId)
+        );
+
+        updateResetButtonVisibility();
+    }
+
+    function updateResetButtonVisibility() {
+        if (!resetFilterBtn) return;
+        const hasTriwulan = filterTriwulan && filterTriwulan.value !== '';
+        const hasProgram = filterSumberProgram && filterSumberProgram.value !== '';
+        const hasProv = !lockedProvinsiId && filterProvinsi && filterProvinsi.value !== '';
+        const hasKab = !lockedKabupatenId && filterKabupaten && filterKabupaten.value !== '';
+        const hasKec = !lockedKecamatanId && filterKecamatan && filterKecamatan.value !== '';
+        const hasKel = !lockedKelurahanId && filterKelurahan && filterKelurahan.value !== '';
+
+        if (hasTriwulan || hasProgram || hasProv || hasKab || hasKec || hasKel) {
+            resetFilterBtn.classList.remove('hidden');
+            resetFilterBtn.classList.add('inline-flex');
+        } else {
+            resetFilterBtn.classList.add('hidden');
+            resetFilterBtn.classList.remove('inline-flex');
+        }
+    }
+
+    // Inisialisasi awal dropdown berjenjang
+    syncCascadingDropdowns(false);
 
     // Stat Counter Elements
     const statSedangDisurvei = document.getElementById('stat-sedang-disurvei');
@@ -406,12 +605,24 @@ document.addEventListener('DOMContentLoaded', function() {
         if (filterTriwulan && filterTriwulan.value) {
             params.append('triwulan', filterTriwulan.value);
         }
-        if (filterWilayah && filterWilayah.value) {
-            params.append('wilayah_id', filterWilayah.value);
-        }
+
+        const provVal = filterProvinsi ? filterProvinsi.value : '';
+        const kabVal = filterKabupaten ? filterKabupaten.value : '';
+        const kecVal = filterKecamatan ? filterKecamatan.value : '';
+        const kelVal = filterKelurahan ? filterKelurahan.value : '';
+        const deepestWilayahId = kelVal || kecVal || kabVal || provVal;
+
+        if (provVal) params.append('provinsi_id', provVal);
+        if (kabVal) params.append('kabupaten_id', kabVal);
+        if (kecVal) params.append('kecamatan_id', kecVal);
+        if (kelVal) params.append('kelurahan_id', kelVal);
+        if (deepestWilayahId) params.append('wilayah_id', deepestWilayahId);
+
         if (filterSumberProgram && filterSumberProgram.value) {
             params.append('sumber_program', filterSumberProgram.value);
         }
+
+        updateResetButtonVisibility();
 
         fetch(`{{ route('heatmap.data') }}?${params.toString()}`, {
             headers: {
@@ -582,10 +793,53 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Event Listener Filter Changes
+    // Event Listener Filter Changes (Berjenjang: Provinsi -> Kabupaten -> Kecamatan -> Kelurahan)
     if (filterTriwulan) filterTriwulan.addEventListener('change', fetchHeatmapData);
-    if (filterWilayah) filterWilayah.addEventListener('change', fetchHeatmapData);
     if (filterSumberProgram) filterSumberProgram.addEventListener('change', fetchHeatmapData);
+
+    if (filterProvinsi) {
+        filterProvinsi.addEventListener('change', function() {
+            if (filterKabupaten && !lockedKabupatenId) filterKabupaten.value = '';
+            if (filterKecamatan && !lockedKecamatanId) filterKecamatan.value = '';
+            if (filterKelurahan && !lockedKelurahanId) filterKelurahan.value = '';
+            syncCascadingDropdowns(false);
+            fetchHeatmapData();
+        });
+    }
+
+    if (filterKabupaten) {
+        filterKabupaten.addEventListener('change', function() {
+            if (filterKecamatan && !lockedKecamatanId) filterKecamatan.value = '';
+            if (filterKelurahan && !lockedKelurahanId) filterKelurahan.value = '';
+            syncCascadingDropdowns(true);
+            fetchHeatmapData();
+        });
+    }
+
+    if (filterKecamatan) {
+        filterKecamatan.addEventListener('change', function() {
+            if (filterKelurahan && !lockedKelurahanId) filterKelurahan.value = '';
+            syncCascadingDropdowns(true);
+            fetchHeatmapData();
+        });
+    }
+
+    if (filterKelurahan) {
+        filterKelurahan.addEventListener('change', fetchHeatmapData);
+    }
+
+    if (resetFilterBtn) {
+        resetFilterBtn.addEventListener('click', function() {
+            if (filterTriwulan) filterTriwulan.value = '';
+            if (filterSumberProgram) filterSumberProgram.value = '';
+            if (filterProvinsi && !lockedProvinsiId) filterProvinsi.value = '';
+            if (filterKabupaten && !lockedKabupatenId) filterKabupaten.value = '';
+            if (filterKecamatan && !lockedKecamatanId) filterKecamatan.value = '';
+            if (filterKelurahan && !lockedKelurahanId) filterKelurahan.value = '';
+            syncCascadingDropdowns(false);
+            fetchHeatmapData();
+        });
+    }
 
     // Pastikan ukuran Leaflet valid setelah animasi halaman selesai
     setTimeout(() => {

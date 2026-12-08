@@ -72,8 +72,9 @@ class DashboardController extends Controller
             ->take(3)
             ->get();
 
-        // Daftar wilayah yang benar-benar memiliki data rumah (hierarki Kabupaten/Kecamatan/Kelurahan)
+        // Daftar wilayah yang benar-benar memiliki data rumah (hierarki berjenjang Provinsi -> Kab/Kota -> Kec -> Kel)
         $wilayahList = $this->buildHeatmapWilayahOptions();
+        $wilayahHierarchy = $this->buildHeatmapWilayahHierarchy();
 
         $sumberProgramList = ['APBN', 'APBD'];
 
@@ -92,6 +93,7 @@ class DashboardController extends Controller
             'aktivitasTerbaru',
             'progresTerbaru',
             'wilayahList',
+            'wilayahHierarchy',
             'sumberProgramList'
         ));
     }
@@ -141,6 +143,7 @@ class DashboardController extends Controller
 
         // Opsi sub-wilayah di dalam wilayah tugas Surveyor yang memiliki data rumah milik surveyor ini
         $wilayahList = $wilayah ? $this->buildHeatmapWilayahOptions($wilayah, $user) : collect();
+        $wilayahHierarchy = $this->buildHeatmapWilayahHierarchy($wilayah, $user);
 
         $sumberProgramList = ['APBN', 'APBD'];
 
@@ -156,6 +159,7 @@ class DashboardController extends Controller
             'dataRumahTerbaru',
             'progresRenovasi',
             'wilayahList',
+            'wilayahHierarchy',
             'sumberProgramList'
         ));
     }
@@ -180,8 +184,9 @@ class DashboardController extends Controller
             ->take(5)
             ->get();
 
-        // Daftar wilayah yang benar-benar memiliki data rumah (hierarki Kabupaten/Kecamatan/Kelurahan)
+        // Daftar wilayah yang benar-benar memiliki data rumah (hierarki berjenjang Provinsi -> Kab/Kota -> Kec -> Kel)
         $wilayahList = $this->buildHeatmapWilayahOptions();
+        $wilayahHierarchy = $this->buildHeatmapWilayahHierarchy();
 
         $sumberProgramList = ['APBN', 'APBD'];
 
@@ -196,6 +201,7 @@ class DashboardController extends Controller
             'countApbd',
             'penyaluranTerbaru',
             'wilayahList',
+            'wilayahHierarchy',
             'sumberProgramList'
         ));
     }
@@ -296,5 +302,144 @@ class DashboardController extends Controller
         return $options
             ->sortBy([['sort_rank', 'asc'], ['display_nama', 'asc']])
             ->values();
+    }
+
+    /**
+     * SCRUM-198: Membangun hierarki wilayah berjenjang (Provinsi -> Kabupaten/Kota -> Kecamatan -> Kelurahan)
+     * yang hanya memuat wilayah dengan data rumah relevan sesuai cakupan role.
+     * Untuk Surveyor, Provinsi dan Kabupaten/Kota otomatis terkunci ke wilayah tugasnya.
+     */
+    private function buildHeatmapWilayahHierarchy(?Wilayah $scopeWilayah = null, ?User $scopeSurveyor = null): array
+    {
+        $result = [
+            'provinsi' => [],
+            'kabupaten' => [],
+            'kecamatan' => [],
+            'kelurahan' => [],
+            'locked_provinsi_id' => null,
+            'locked_kabupaten_id' => null,
+            'locked_kecamatan_id' => null,
+            'locked_kelurahan_id' => null,
+        ];
+
+        $rumahQuery = RumahWarga::query()->whereNotNull('wilayah_id');
+
+        if ($scopeSurveyor) {
+            $rumahQuery->where('surveyor_id', $scopeSurveyor->id);
+        }
+
+        if ($scopeWilayah) {
+            $scopePath = $scopeWilayah->path;
+            $rumahQuery->whereHas('wilayah', function ($q) use ($scopeWilayah, $scopePath) {
+                $q->where('id', $scopeWilayah->id);
+                if (! empty($scopePath)) {
+                    $q->orWhere('path', $scopePath)
+                        ->orWhere('path', 'like', $scopePath.'/%');
+                }
+            });
+        }
+
+        $leafIds = $rumahQuery->distinct()->pluck('wilayah_id')->filter()->values()->all();
+
+        // Sertakan wilayah tugas surveyor beserta leluhurnya agar dropdown terkunci tetap terisi walau belum ada rumah
+        if ($scopeWilayah) {
+            $leafIds[] = $scopeWilayah->id;
+        }
+
+        $leafIds = array_values(array_unique(array_map('intval', $leafIds)));
+        if (empty($leafIds)) {
+            return $result;
+        }
+
+        $seedWilayahs = Wilayah::whereIn('id', $leafIds)->get(['id', 'nama', 'tingkat', 'path', 'parent_id']);
+
+        $allIds = $leafIds;
+        $parentQueue = [];
+        foreach ($seedWilayahs as $w) {
+            foreach (array_filter(explode('/', $w->path ?? '')) as $seg) {
+                $allIds[] = (int) $seg;
+            }
+            if ($w->parent_id) {
+                $parentQueue[] = (int) $w->parent_id;
+            }
+        }
+
+        // Fallback telusuri parent_id jika path tidak lengkap
+        $visited = array_flip($allIds);
+        while (! empty($parentQueue)) {
+            $batch = array_values(array_unique(array_filter($parentQueue, fn ($id) => ! isset($visited[$id]))));
+            $parentQueue = [];
+            if (empty($batch)) {
+                break;
+            }
+            $parents = Wilayah::whereIn('id', $batch)->get(['id', 'parent_id', 'path']);
+            foreach ($parents as $p) {
+                $visited[$p->id] = true;
+                $allIds[] = (int) $p->id;
+                foreach (array_filter(explode('/', $p->path ?? '')) as $seg) {
+                    $allIds[] = (int) $seg;
+                }
+                if ($p->parent_id && ! isset($visited[$p->parent_id])) {
+                    $parentQueue[] = (int) $p->parent_id;
+                }
+            }
+        }
+
+        $wilayahMap = Wilayah::whereIn('id', array_values(array_unique($allIds)))
+            ->get(['id', 'nama', 'tingkat', 'path', 'parent_id'])
+            ->keyBy('id');
+
+        // Tentukan wilayah yang terkunci untuk Surveyor
+        if ($scopeWilayah) {
+            $cursor = $wilayahMap->get($scopeWilayah->id) ?? $scopeWilayah;
+            $guard = 0;
+            while ($cursor && $guard < 10) {
+                $guard++;
+                if ($cursor->tingkat === Wilayah::TINGKAT_PROVINSI && $result['locked_provinsi_id'] === null) {
+                    $result['locked_provinsi_id'] = (int) $cursor->id;
+                } elseif ($cursor->tingkat === Wilayah::TINGKAT_KABUPATEN_KOTA && $result['locked_kabupaten_id'] === null) {
+                    $result['locked_kabupaten_id'] = (int) $cursor->id;
+                } elseif ($cursor->tingkat === Wilayah::TINGKAT_KECAMATAN && $result['locked_kecamatan_id'] === null) {
+                    $result['locked_kecamatan_id'] = (int) $cursor->id;
+                } elseif ($cursor->tingkat === Wilayah::TINGKAT_KELURAHAN && $result['locked_kelurahan_id'] === null) {
+                    $result['locked_kelurahan_id'] = (int) $cursor->id;
+                }
+                $cursor = $cursor->parent_id ? $wilayahMap->get($cursor->parent_id) : null;
+            }
+        }
+
+        $tierMap = [
+            Wilayah::TINGKAT_PROVINSI => 'provinsi',
+            Wilayah::TINGKAT_KABUPATEN_KOTA => 'kabupaten',
+            Wilayah::TINGKAT_KECAMATAN => 'kecamatan',
+            Wilayah::TINGKAT_KELURAHAN => 'kelurahan',
+        ];
+
+        $buckets = [
+            'provinsi' => [],
+            'kabupaten' => [],
+            'kecamatan' => [],
+            'kelurahan' => [],
+        ];
+
+        foreach ($wilayahMap as $w) {
+            if (! isset($tierMap[$w->tingkat])) {
+                continue;
+            }
+
+            $key = $tierMap[$w->tingkat];
+            $buckets[$key][] = [
+                'id' => (int) $w->id,
+                'nama' => $w->nama,
+                'parent_id' => $w->parent_id ? (int) $w->parent_id : null,
+            ];
+        }
+
+        foreach ($buckets as $key => $items) {
+            usort($items, fn ($a, $b) => strcasecmp($a['nama'], $b['nama']));
+            $result[$key] = $items;
+        }
+
+        return $result;
     }
 }

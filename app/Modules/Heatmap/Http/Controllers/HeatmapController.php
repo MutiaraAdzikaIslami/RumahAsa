@@ -45,8 +45,12 @@ class HeatmapController extends Controller
             ->whereNotNull('latitude')
             ->whereNotNull('longitude');
 
-        // Filter Wilayah
-        $filterWilayahId = $request->query('wilayah_id');
+        // Filter Wilayah (mendukung filter berjenjang Provinsi -> Kab/Kota -> Kec -> Kel maupun parameter wilayah_id)
+        $filterWilayahId = $request->query('kelurahan_id')
+            ?: $request->query('kecamatan_id')
+            ?: $request->query('kabupaten_id')
+            ?: $request->query('provinsi_id')
+            ?: $request->query('wilayah_id');
         $activeWilayah = null;
 
         if ($user->isSurveyor()) {
@@ -279,7 +283,12 @@ class HeatmapController extends Controller
             if (! $item) {
                 continue;
             }
-            if (in_array($item->tingkat, [Wilayah::TINGKAT_KELURAHAN, Wilayah::TINGKAT_KECAMATAN, Wilayah::TINGKAT_KABUPATEN_KOTA], true) || $item->id === $wilayah->id) {
+            if (in_array($item->tingkat, [
+                Wilayah::TINGKAT_KELURAHAN,
+                Wilayah::TINGKAT_KECAMATAN,
+                Wilayah::TINGKAT_KABUPATEN_KOTA,
+                Wilayah::TINGKAT_PROVINSI,
+            ], true) || $item->id === $wilayah->id) {
                 $parts[] = $item->nama;
             }
         }
