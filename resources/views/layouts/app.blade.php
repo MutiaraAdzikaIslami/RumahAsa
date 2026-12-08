@@ -175,7 +175,10 @@
         }
     </style>
 </head>
-<body class="h-full bg-cream font-sans" x-data="{ openHelpModal: false }" @keydown.escape.window="openHelpModal = false">
+<body class="h-full bg-cream font-sans"
+      x-data="{ openHelpModal: false, mobileNavOpen: false }"
+      @keydown.escape.window="openHelpModal = false; mobileNavOpen = false"
+      :class="{ 'overflow-hidden lg:overflow-auto': mobileNavOpen }">
     @php
         $currUser = auth()->user();
         $currRoleKode = $currUser?->role?->kode;
@@ -200,148 +203,63 @@
     @endphp
 
     <div class="min-h-screen flex">
-        <aside class="w-64 bg-forest text-white flex-shrink-0 hidden md:flex flex-col">
-            <div class="px-6 py-5 border-b border-forest-light/60">
-                <a href="{{ route('dashboard') }}" class="flex items-center gap-3 group">
-                    <img src="{{ asset('logo.svg') }}" alt="RumahAsa Logo" class="w-8 h-8 group-hover:scale-105 transition duration-200">
-                    <div>
-                        <h1 class="text-lg font-extrabold leading-none tracking-tight">Rumah<span class="text-terracotta">Asa</span></h1>
-                    </div>
-                </a>
-            </div>
-
-            {{-- Kartu Wilayah Tugas / Unit Peran di Sidebar Kiri (Sesuai Mockup) --}}
-            <div class="mx-4 mt-4 rounded-xl bg-forest-light/80 border border-white/10 p-3">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-cream text-forest font-extrabold text-xs flex items-center justify-center flex-shrink-0 shadow-xs">
-                        {{ $unitBadge }}
-                    </div>
-                    <div class="min-w-0">
-                        <p class="text-xs font-bold text-white truncate">{{ $unitTitle }}</p>
-                        <p class="text-[11px] text-green-200/90 truncate mt-0.5">{{ $wilayahSidebarLabel }}</p>
-                    </div>
-                </div>
-            </div>
-
-            <nav class="flex-1 px-4 py-4 space-y-1">
-                <p class="px-3 pb-1.5 text-[10px] font-bold uppercase tracking-wider text-green-200/60">Menu Utama</p>
-                <a href="{{ route('dashboard') }}" class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ request()->routeIs('dashboard') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
-                    <i data-lucide="home" class="w-4 h-4"></i>
-                    Dashboard
-                </a>
-
-                {{-- Khusus Verifikator: Review Pengajuan Survei --}}
-                @can('access-verifikator')
-                <a href="{{ route('verifikator.survei.index') }}" class="ra-nav-link flex items-center justify-between px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ request()->routeIs('verifikator.*') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
-                    <div class="flex items-center gap-3">
-                        <i data-lucide="clipboard-check" class="w-4 h-4"></i>
-                        <span>Review Survei</span>
-                    </div>
-                    @if ($antreanDiajukanCount > 0)
-                        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-500 text-slate-900">{{ $antreanDiajukanCount }}</span>
-                    @endif
-                </a>
-                @endcan
-
-                {{-- Data Rumah: Surveyor, Verifikator, Admin (Pimpinan tidak membuka detail rumah — FR-29) --}}
-                @if ($currRoleKode !== 'pimpinan')
-                <a href="{{ route('rumah.index') }}" class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ (request()->routeIs('rumah.index') && request()->query('status') !== 'Dalam Renovasi') || request()->routeIs('rumah.show') || request()->routeIs('rumah.edit') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
-                    <i data-lucide="building-2" class="w-4 h-4"></i>
-                    Data Rumah
-                </a>
-                @endif
-
-                {{-- Khusus Admin: Input Rumah Baru --}}
-                @can('input-rumah')
-                <a href="{{ route('rumah.create') }}" class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ request()->routeIs('rumah.create') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
-                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
-                    Input Rumah
-                </a>
-                @endcan
-
-                {{-- Khusus Surveyor: Progres Renovasi di Wilayah Tugas --}}
-                @can('access-surveyor')
-                <a href="{{ route('rumah.index', ['status' => 'Dalam Renovasi']) }}" class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ request()->query('status') === 'Dalam Renovasi' || request()->routeIs('bantuan.progres.*') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
-                    <i data-lucide="clipboard-list" class="w-4 h-4"></i>
-                    Progres Renovasi
-                </a>
-                @endcan
-
-                {{-- Khusus Verifikator, Admin, Pimpinan: Daftar Penerima Bantuan, Progres Renovasi, Rekap Dana --}}
-                @canany(['verifikator', 'admin', 'pimpinan'])
-                <a href="{{ route('bantuan.index') }}" class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ (request()->routeIs('bantuan.index') && request()->query('mode') !== 'progres') || request()->routeIs('bantuan.penerima.show') || request()->routeIs('bantuan.salurkan.*') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
-                    <i data-lucide="hand-heart" class="w-4 h-4"></i>
-                    Daftar Penerima Bantuan
-                </a>
-                <a href="{{ route('bantuan.index', ['mode' => 'progres']) }}" class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ (request()->routeIs('bantuan.index') && request()->query('mode') === 'progres') || request()->routeIs('bantuan.show') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
-                    <i data-lucide="clipboard-list" class="w-4 h-4"></i>
-                    Progres Renovasi
-                </a>
-                <a href="{{ route('bantuan.rekap') }}" class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ request()->routeIs('bantuan.rekap') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
-                    <i data-lucide="pie-chart" class="w-4 h-4"></i>
-                    Rekap Dana
-                </a>
-                @endcanany
-
-                {{-- Menu Khusus Admin --}}
-                @can('manage-wilayah')
-                <a href="{{ route('wilayah.view') }}" class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ request()->routeIs('wilayah.*') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
-                    <i data-lucide="map" class="w-4 h-4"></i>
-                    Kelola Wilayah
-                </a>
-                @endcan
-                @can('manage-users')
-                <a href="{{ route('users.view') }}" class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ request()->routeIs('users.*') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
-                    <i data-lucide="users" class="w-4 h-4"></i>
-                    Kelola User
-                </a>
-                @endcan
-                @can('view-audit-log')
-                <a href="{{ route('audit.view') }}" class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ request()->routeIs('audit.*') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
-                    <i data-lucide="shield-check" class="w-4 h-4"></i>
-                    Audit Log
-                </a>
-                @endcan
-
-                {{-- Profil (Sesuai Mockup) --}}
-                <a href="{{ route('password.change') }}" class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ request()->routeIs('password.*') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
-                    <i data-lucide="user" class="w-4 h-4"></i>
-                    Profil
-                </a>
-            </nav>
-
-            {{-- Kartu Butuh Bantuan Sesuai Mockup (Klik memunculkan Pop-up Bantuan) --}}
-            <button type="button"
-                    @click="openHelpModal = true"
-                    class="mx-4 mb-3 rounded-xl bg-forest-light/70 hover:bg-forest-light p-3.5 border border-white/10 text-left transition group">
-                <div class="flex items-center gap-3">
-                    <div class="w-8 h-8 rounded-lg bg-white/10 group-hover:bg-white/15 flex items-center justify-center flex-shrink-0 text-terracotta transition">
-                        <i data-lucide="shield-question" class="w-4 h-4"></i>
-                    </div>
-                    <div>
-                        <p class="text-xs font-bold text-white">Butuh bantuan?</p>
-                        <p class="text-[11px] text-green-200/90 mt-0.5 leading-snug">Hubungi admin wilayah</p>
-                    </div>
-                </div>
-            </button>
-
-            <div class="p-4 border-t border-forest-light/60">
-                <form method="POST" action="{{ route('logout') }}">
-                    @csrf
-                    <button type="submit" class="ra-nav-link w-full flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light text-green-100 hover:text-white">
-                        <i data-lucide="log-out" class="w-4 h-4"></i>
-                        Keluar
-                    </button>
-                </form>
-            </div>
+        {{-- Sidebar Desktop (>= 1024px) --}}
+        <aside id="desktop-sidebar" class="w-64 bg-forest text-white flex-shrink-0 hidden lg:flex flex-col">
+            @include('layouts.partials.sidebar-content', ['isDrawer' => false])
         </aside>
-        
-        <main class="flex-1 overflow-x-auto">
-            <div class="bg-cream/90 backdrop-blur-xs border-b border-cream-dark px-8 py-4 flex items-center justify-between gap-4 sticky top-0 z-20">
-                <div class="flex items-center gap-2 text-sm text-slate-500">
-                    <span>RumahAsa</span>
-                    <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
-                    <span class="font-bold text-slate-900">@yield('title', 'Dashboard')</span>
+
+        {{-- SCRUM-206: Backdrop & Drawer Navigasi Responsif (< 1024px / Mobile & Browser Sempit) --}}
+        <div x-show="mobileNavOpen"
+             x-cloak
+             x-transition:enter="transition-opacity ease-out duration-200"
+             x-transition:enter-start="opacity-0"
+             x-transition:enter-end="opacity-100"
+             x-transition:leave="transition-opacity ease-in duration-150"
+             x-transition:leave-start="opacity-100"
+             x-transition:leave-end="opacity-0"
+             @click="mobileNavOpen = false"
+             class="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-[1px] lg:hidden"
+             aria-hidden="true"></div>
+
+        <aside id="mobile-nav-drawer"
+               x-show="mobileNavOpen"
+               x-cloak
+               x-transition:enter="transition ease-out duration-250 transform"
+               x-transition:enter-start="-translate-x-full"
+               x-transition:enter-end="translate-x-0"
+               x-transition:leave="transition ease-in duration-200 transform"
+               x-transition:leave-start="translate-x-0"
+               x-transition:leave-end="-translate-x-full"
+               class="fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-forest text-white flex flex-col shadow-2xl lg:hidden"
+               aria-label="Menu navigasi mobile">
+            @include('layouts.partials.sidebar-content', ['isDrawer' => true])
+        </aside>
+
+        <main class="flex-1 min-w-0 overflow-x-auto">
+            <div class="bg-cream/95 backdrop-blur-xs border-b border-cream-dark px-4 sm:px-6 lg:px-8 py-3.5 sm:py-4 flex items-center justify-between gap-3 sticky top-0 z-20">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    {{-- Tombol Hamburger 3 Garis (< 1024px) --}}
+                    <button type="button"
+                            id="mobile-nav-toggle"
+                            @click="mobileNavOpen = !mobileNavOpen"
+                            :aria-expanded="mobileNavOpen ? 'true' : 'false'"
+                            aria-controls="mobile-nav-drawer"
+                            aria-label="Buka menu navigasi"
+                            class="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded-xl bg-forest text-white hover:bg-forest-light shadow-xs transition shrink-0 cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
+                        </svg>
+                    </button>
+
+                    <div class="flex items-center gap-2 text-xs sm:text-sm text-slate-500 min-w-0">
+                        <a href="{{ route('dashboard') }}" class="flex items-center gap-1.5 shrink-0 lg:hidden">
+                            <img src="{{ asset('logo.svg') }}" alt="RumahAsa" class="w-6 h-6">
+                            <span class="font-extrabold text-forest">Rumah<span class="text-terracotta">Asa</span></span>
+                        </a>
+                        <span class="hidden lg:inline shrink-0">RumahAsa</span>
+                        <i data-lucide="chevron-right" class="w-3.5 h-3.5 shrink-0"></i>
+                        <span class="font-bold text-slate-900 truncate">@yield('title', 'Dashboard')</span>
+                    </div>
                 </div>
 
                 {{-- Kanan Header: Pencarian Data Rumah + Pop-up Lonceng Notifikasi + Pop-up Menu Profil --}}
@@ -472,7 +390,7 @@
                 </div>
             </div>
             
-            <div class="p-8 ra-page-container">
+            <div class="p-4 sm:p-6 lg:p-8 ra-page-container">
                 @if (session('success'))
                     <div class="mb-4 p-4 rounded-xl bg-green-50 border border-green-200 text-green-700 text-sm flex items-center gap-3 shadow-2xs">
                         <i data-lucide="check-circle" class="w-5 h-5"></i>
