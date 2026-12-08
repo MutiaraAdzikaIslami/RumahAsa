@@ -34,8 +34,9 @@
             :latitude="old('latitude', $rumah->latitude ?? '')"
             :longitude="old('longitude', $rumah->longitude ?? '')"
             :default-query="$defaultMapQuery"
+            :wilayah-id="$rumah->wilayah_id"
             title="Koordinat GPS Lokasi Rumah"
-            subtitle="Klik Akses GPS untuk mengambil lokasi perangkat, atau klik langsung pada peta satelit/jalan tepat di atap rumah warga."
+            subtitle="Klik Akses GPS untuk mengambil lokasi perangkat, cari wilayah/alamat lewat Combobox, atau klik langsung pada peta tepat di atap rumah warga."
             badge="Surveyor Lapangan"
         />
 

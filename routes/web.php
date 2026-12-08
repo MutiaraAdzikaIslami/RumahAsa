@@ -39,6 +39,8 @@ Route::middleware(['auth', 'must.change.pwd'])->group(function () {
         Route::get('/kecamatan/{kecamatanId}/kelurahan', [WilayahController::class, 'getKelurahan'])
             ->whereNumber('kecamatanId')
             ->name('kelurahan');
+        Route::get('/search-map', [WilayahController::class, 'searchForMap'])
+            ->name('search-map');
     });
 
     // scrum-17: Kelola Wilayah (FR-08) — admin only
