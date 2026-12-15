@@ -24,10 +24,6 @@
         </div>
     </div>
 
-    @if (session('success'))
-        <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-700">{{ session('success') }}</div>
-    @endif
-
     <div class="bg-white rounded-lg shadow p-4">
         @php
             $stAlur = $rumah->statusAlur();
