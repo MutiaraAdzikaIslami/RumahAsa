@@ -403,8 +403,7 @@
 
                     <div class="flex items-start justify-between gap-4">
                         <div>
-                            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">FR-20 &middot; VERIFIKATOR</p>
-                            <h3 class="text-xl font-extrabold text-slate-900 mt-0.5">Catat Bantuan</h3>
+                            <h3 class="text-xl font-extrabold text-slate-900">Catat Bantuan</h3>
                             <p class="text-xs text-slate-500 mt-0.5">Lengkapi informasi bantuan yang diberikan sebelum memulai proses renovasi.</p>
                         </div>
                         <button type="button" @click="openModalCatat = false"
@@ -464,33 +463,17 @@
                                    class="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
                         </div>
 
-                        <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2.5">
-                            <p class="text-xs font-bold text-slate-800">Jadwal Estimasi Progres Renovasi <span class="font-normal text-slate-400">(Opsional)</span></p>
-                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                                <div>
-                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tanggal Mulai Estimasi</label>
-                                    <input type="date" name="jadwal_progres_mulai" value="{{ old('jadwal_progres_mulai', $rumah->jadwal_progres_mulai?->format('Y-m-d')) }}"
-                                           class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
-                                </div>
-                                <div>
-                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Tanggal Selesai Estimasi</label>
-                                    <input type="date" name="jadwal_progres_selesai" value="{{ old('jadwal_progres_selesai', $rumah->jadwal_progres_selesai?->format('Y-m-d')) }}"
-                                           class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
-                                </div>
-                                <div>
-                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Target Progres (%)</label>
-                                    <input type="number" name="target_progres_persentase" min="0" max="100" value="{{ old('target_progres_persentase', $rumah->target_progres_persentase) }}"
-                                           placeholder="Mis. 100"
-                                           class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
-                                </div>
-                                <div>
-                                    <label class="block text-[11px] font-semibold text-slate-600 mb-1">Target Tahap</label>
-                                    <input type="text" name="target_progres_tahap" maxlength="100" value="{{ old('target_progres_tahap', $rumah->target_progres_tahap) }}"
-                                           placeholder="Mis. Finishing"
-                                           class="w-full px-3 py-2 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
-                                </div>
+                        @if ($rumah->jadwalProgresLabel())
+                            <div class="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs text-slate-700">
+                                <p class="font-bold text-slate-800">Jadwal Estimasi Progres Renovasi (Ditetapkan Admin)</p>
+                                <p class="mt-0.5">
+                                    {{ $rumah->jadwalProgresLabel() }}
+                                    @if ($rumah->target_progres_tahap)
+                                        &middot; Target Tahap: <strong>{{ $rumah->target_progres_tahap }}</strong>
+                                    @endif
+                                </p>
                             </div>
-                        </div>
+                        @endif
 
                         <div class="p-3.5 rounded-xl bg-emerald-50/80 border border-emerald-200/80 text-xs text-forest flex items-center gap-2.5">
                             <i data-lucide="check-circle-2" class="w-4 h-4 flex-shrink-0"></i>

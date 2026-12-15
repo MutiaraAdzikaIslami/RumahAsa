@@ -64,6 +64,10 @@ class AuditLog extends Model
         'PROGRES_CREATE'             => 'PROGRES_CREATE',
         'PROGRES_UPDATE'             => 'PROGRES_UPDATE',
         'PROGRES_DELETE'             => 'PROGRES_DELETE',
+        'TEMPLATE_TAHAP_CREATE'      => 'TEMPLATE_TAHAP_CREATE',
+        'TEMPLATE_TAHAP_UPDATE'      => 'TEMPLATE_TAHAP_UPDATE',
+        'TEMPLATE_TAHAP_DELETE'      => 'TEMPLATE_TAHAP_DELETE',
+        'RUMAH_TAHAP_UPDATE'         => 'RUMAH_TAHAP_UPDATE',
         // Pelaporan & Ekspor (FR-27, FR-30, NFR-05)
         'EKSPOR_EXCEL'               => 'EKSPOR_EXCEL',
         'EKSPOR_PDF'                 => 'EKSPOR_PDF',

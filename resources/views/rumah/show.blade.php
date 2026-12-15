@@ -24,10 +24,6 @@
         </div>
     </div>
 
-    @if (session('success'))
-        <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-700">{{ session('success') }}</div>
-    @endif
-
     <div class="bg-white rounded-lg shadow p-4">
         @php
             $stAlur = $rumah->statusAlur();
@@ -91,8 +87,24 @@
                 <p>{{ str_replace('_', ' ', ucfirst($rumah->status_kepemilikan)) }}</p>
             </div>
             <div>
-                <p class="text-slate-500 text-xs">Luas Rumah</p>
+                <p class="text-slate-500 text-xs">Luas Bangunan</p>
                 <p>{{ $rumah->luas_rumah ? $rumah->luas_rumah . ' m²' : '-' }}</p>
+            </div>
+            <div>
+                <p class="text-slate-500 text-xs">Luas Tanah</p>
+                <p>{{ $rumah->luas_tanah ? $rumah->luas_tanah . ' m²' : '-' }}</p>
+            </div>
+            <div>
+                <p class="text-slate-500 text-xs">Tahun Dibangun</p>
+                <p>{{ $rumah->tahun_dibangun ?? '-' }}</p>
+            </div>
+            <div>
+                <p class="text-slate-500 text-xs">Jumlah Ruang</p>
+                <p>{{ $rumah->jumlah_ruang !== null ? $rumah->jumlah_ruang . ' ruang' : '-' }}</p>
+            </div>
+            <div>
+                <p class="text-slate-500 text-xs">Jumlah Lantai</p>
+                <p>{{ $rumah->jumlah_lantai !== null ? $rumah->jumlah_lantai . ' lantai' : '-' }}</p>
             </div>
         </div>
     </div>

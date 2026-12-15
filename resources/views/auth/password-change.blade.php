@@ -60,10 +60,21 @@
             </button>
         </div>
 
-        @if (session('status') || session('success'))
-            <div class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-700 flex items-center gap-3">
-                <i data-lucide="check-circle" class="w-5 h-5"></i>
-                <span>{{ session('status') ?? session('success') }}</span>
+        @if (session('status') && !session('success'))
+            <div data-flash-banner="status"
+                 data-auto-dismiss="5000"
+                 x-data="{ show: true }"
+                 x-init="setTimeout(() => show = false, 5000)"
+                 x-show="show"
+                 x-transition:leave="transition ease-in duration-300"
+                 class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-700 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3">
+                    <i data-lucide="check-circle" class="w-5 h-5 shrink-0"></i>
+                    <span>{{ session('status') }}</span>
+                </div>
+                <button type="button" @click="show = false" aria-label="Tutup notifikasi" class="text-emerald-600/70 hover:text-emerald-900 p-1 cursor-pointer">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
             </div>
         @endif
 

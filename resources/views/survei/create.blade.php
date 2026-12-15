@@ -13,10 +13,6 @@
             <a href="{{ route('rumah.show', $rumah) }}" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-sm font-medium rounded-lg">Kembali</a>
         </div>
 
-        @if (session('success'))
-            <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-700">{{ session('success') }}</div>
-        @endif
-
         @if ($errors->any())
             <div class="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">
                 @foreach ($errors->all() as $error)

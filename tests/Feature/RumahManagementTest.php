@@ -54,6 +54,8 @@ class RumahManagementTest extends TestCase
             'alamat'                => 'Jl. Test No. 123',
             'wilayah_id'            => $this->rt->id,
             'surveyor_id'           => $this->surveyor->id,
+            'jadwal_progres_mulai'  => '2027-01-01',
+            'jadwal_progres_selesai'=> '2027-03-15',
             'action'                => 'save',
         ]);
 
@@ -101,6 +103,8 @@ class RumahManagementTest extends TestCase
             'alamat'                => 'Jl. Duplicate',
             'wilayah_id'            => $this->rt->id,
             'surveyor_id'           => $this->surveyor->id,
+            'jadwal_progres_mulai'  => '2027-01-01',
+            'jadwal_progres_selesai'=> '2027-03-15',
             'action'                => 'save',
         ]);
 
@@ -149,6 +153,8 @@ class RumahManagementTest extends TestCase
             'alamat'                => 'Jl. Audit',
             'wilayah_id'            => $this->rt->id,
             'surveyor_id'           => $this->surveyor->id,
+            'jadwal_progres_mulai'  => '2027-01-01',
+            'jadwal_progres_selesai'=> '2027-03-15',
             'action'                => 'save',
         ]);
 
@@ -193,6 +199,8 @@ class RumahManagementTest extends TestCase
             'rw_text'              => '005',
             'rt_text'              => '003',
             'surveyor_id'          => $this->surveyor->id,
+            'jadwal_progres_mulai' => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
             'action'               => 'save',
         ]);
 
@@ -214,6 +222,8 @@ class RumahManagementTest extends TestCase
             'surveyor_id'          => $this->surveyor->id,
             'latitude'             => -7.1234567,
             'longitude'            => 112.7654321,
+            'jadwal_progres_mulai' => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
             'action'               => 'save',
         ])->assertRedirect();
 
@@ -322,6 +332,8 @@ class RumahManagementTest extends TestCase
             'alamat'               => 'Jl. Rungkut No. 1',
             'wilayah_id'           => $kelSby->id,
             'surveyor_id'          => $surveyorSda->id,
+            'jadwal_progres_mulai' => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
             'action'               => 'save',
         ]);
         $resGagal->assertSessionHasErrors('surveyor_id');
@@ -334,6 +346,8 @@ class RumahManagementTest extends TestCase
             'alamat'               => 'Jl. Rungkut No. 1',
             'wilayah_id'           => $kelSby->id,
             'surveyor_id'          => $surveyorSby->id,
+            'jadwal_progres_mulai' => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
             'action'               => 'save',
         ]);
         $resSukses->assertRedirect();
@@ -353,6 +367,8 @@ class RumahManagementTest extends TestCase
             'alamat'               => 'Jl. Desimal No. 1',
             'wilayah_id'           => $this->rt->id,
             'surveyor_id'          => $this->surveyor->id,
+            'jadwal_progres_mulai' => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
             'action'               => 'save',
         ])->assertRedirect();
 
@@ -397,6 +413,8 @@ class RumahManagementTest extends TestCase
             'alamat'               => 'Jl. Kedung Baruk Asri No. 77',
             'wilayah_id'           => $kelSby->id,
             'surveyor_id'          => $dini->id,
+            'jadwal_progres_mulai' => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
             'action'               => 'save',
         ])->assertRedirect();
 
@@ -421,5 +439,39 @@ class RumahManagementTest extends TestCase
 
         $this->actingAs($andriawan)->get('/rumah')->assertOk()->assertSee('Hanum Mega');
         $this->actingAs($andriawan)->get(route('rumah.show', $rumahHanum))->assertOk();
+    }
+
+    public function test_admin_bisa_mengisi_dan_mengubah_data_fisik_rumah_opsional(): void
+    {
+        $this->actingAs($this->admin)->post('/rumah', [
+            'nama_kepala_keluarga'   => 'Warga Data Fisik',
+            'nik'                    => '3515120000000771',
+            'no_kk'                  => '3515120000000772',
+            'luas_rumah'             => 42.50,
+            'luas_tanah'             => 75.25,
+            'tahun_dibangun'         => 2012,
+            'jumlah_ruang'           => 5,
+            'jumlah_lantai'          => 2,
+            'alamat'                 => 'Jl. Fisik Aktual No. 7',
+            'wilayah_id'             => $this->rt->id,
+            'surveyor_id'            => $this->surveyor->id,
+            'jadwal_progres_mulai'   => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
+            'action'                 => 'save',
+        ])->assertRedirect();
+
+        $rumah = RumahWarga::where('nama_kepala_keluarga', 'Warga Data Fisik')->firstOrFail();
+        $this->assertEquals('75.25', $rumah->luas_tanah);
+        $this->assertSame(2012, $rumah->tahun_dibangun);
+        $this->assertSame(5, $rumah->jumlah_ruang);
+        $this->assertSame(2, $rumah->jumlah_lantai);
+
+        $this->actingAs($this->admin)
+            ->get(route('rumah.show', $rumah))
+            ->assertOk()
+            ->assertSee('75.25 m²')
+            ->assertSee('2012')
+            ->assertSee('5 ruang')
+            ->assertSee('2 lantai');
     }
 }

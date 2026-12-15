@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\RumahWarga;
 use App\Models\User;
 use App\Models\Wilayah;
+use App\Modules\Bantuan\Services\TemplateRenovasiService;
 use App\Modules\Core\Services\AuditLogger;
 use App\Modules\Core\Services\NikEncryptor;
 use App\Support\NominalFormatter;
@@ -17,6 +18,7 @@ class RumahController extends Controller
 {
     public function __construct(
         private readonly AuditLogger $auditLogger,
+        private readonly TemplateRenovasiService $templateService,
     ) {
     }
 
@@ -346,7 +348,19 @@ class RumahController extends Controller
             ? $this->getActiveSurveyorsForWilayah($selectedWilayah)
             : collect();
 
-        return view('rumah.create', compact('kabupatenList', 'kecamatanDirect', 'surveyorList', 'selectedWilayah'));
+        $jadwalRingkasan = $this->templateService->hitungJadwalTahapan(null);
+        $templateTahapOpsi = $this->templateService->opsiComboboxTahap(null);
+        $hasHasilSurvei = false;
+
+        return view('rumah.create', compact(
+            'kabupatenList',
+            'kecamatanDirect',
+            'surveyorList',
+            'selectedWilayah',
+            'jadwalRingkasan',
+            'templateTahapOpsi',
+            'hasHasilSurvei'
+        ));
     }
 
     public function store(Request $request)
@@ -363,6 +377,10 @@ class RumahController extends Controller
             'no_kk'                 => $isDraft ? 'nullable|string|size:16' : 'required|string|size:16',
             'jumlah_anggota'        => 'nullable|integer|min:1',
             'luas_rumah'            => 'nullable|numeric|min:0',
+            'luas_tanah'            => 'nullable|numeric|min:0',
+            'tahun_dibangun'        => 'nullable|integer|min:1900|max:' . (now()->year + 1),
+            'jumlah_ruang'          => 'nullable|integer|min:0|max:99',
+            'jumlah_lantai'         => 'nullable|integer|min:1|max:20',
             'pekerjaan'             => 'nullable|string|max:100',
             'penghasilan'           => 'nullable|numeric|min:0',
             'status_kepemilikan'    => 'nullable|in:milik_sendiri,sewa,menumpang,lainnya',
@@ -372,18 +390,41 @@ class RumahController extends Controller
             'rw_text'               => 'nullable|string|max:10',
             'rt_text'               => 'nullable|string|max:10',
             // FIX: surveyor_id wajib diisi oleh Admin
-            'surveyor_id'               => 'required|exists:users,id',
-            'jadwal_progres_mulai'      => 'nullable|date',
-            'jadwal_progres_selesai'    => 'nullable|date|after_or_equal:jadwal_progres_mulai',
-            'target_progres_persentase' => 'nullable|integer|between:0,100',
-            'target_progres_tahap'      => 'nullable|string|max:100',
+            'surveyor_id'                 => 'required|exists:users,id',
+            'jadwal_progres_mulai'        => $isDraft ? 'nullable|date' : 'required|date',
+            'jadwal_progres_selesai'      => $isDraft ? 'nullable|date|after_or_equal:jadwal_progres_mulai' : 'required|date|after_or_equal:jadwal_progres_mulai',
+            'target_progres_tahap'        => 'nullable|string|max:100',
+            'target_progres_tahap_custom' => 'nullable|string|max:100',
         ];
 
         $validated = $request->validate($rules, [
             'nik.size' => 'NIK harus 16 digit.',
             'no_kk.size' => 'No. KK harus 16 digit.',
             'wilayah_id.required_without' => 'Wilayah kelurahan/RT wajib dipilih.',
+            'jadwal_progres_mulai.required' => 'Tanggal mulai estimasi progres renovasi wajib diisi.',
+            'jadwal_progres_selesai.required' => 'Tanggal selesai estimasi progres renovasi wajib diisi.',
+            'jadwal_progres_selesai.after_or_equal' => 'Tanggal selesai estimasi tidak boleh lebih awal dari tanggal mulai estimasi.',
         ]);
+
+        // Resolusi Combobox Target Tahap (mendukung opsi "Lainnya" kustom)
+        if (($validated['target_progres_tahap'] ?? null) === '__lainnya__') {
+            $custom = trim((string) ($validated['target_progres_tahap_custom'] ?? ''));
+            $validated['target_progres_tahap'] = $custom !== '' ? $custom : null;
+        }
+        unset($validated['target_progres_tahap_custom']);
+
+        // Validasi kecukupan rentang tanggal estimasi terhadap akumulasi hari template tahapan
+        if (!empty($validated['jadwal_progres_mulai']) && !empty($validated['jadwal_progres_selesai'])) {
+            if ($errorJadwal = $this->templateService->validasiRentangJadwal(
+                null,
+                (string) $validated['jadwal_progres_mulai'],
+                (string) $validated['jadwal_progres_selesai']
+            )) {
+                throw ValidationException::withMessages([
+                    'jadwal_progres_selesai' => $errorJadwal,
+                ]);
+            }
+        }
 
         // Resolusi RT/RW hierarki sesuai Kemendagri
         if ($request->filled('kelurahan_id') && $request->filled('rt_text') && $request->filled('rw_text')) {
@@ -529,7 +570,22 @@ class RumahController extends Controller
         $nikPlain = $rumah->nik_enc ? $nikEncryptor->decryptNik($rumah->nik_enc) : '';
         $noKkPlain = $rumah->no_kk_enc ? $nikEncryptor->decryptNoKk($rumah->no_kk_enc) : '';
 
-        return view('rumah.edit', compact('rumah', 'kabupatenList', 'kecamatanDirect', 'surveyorList', 'nikPlain', 'noKkPlain', 'selectedWilayah'));
+        $jadwalRingkasan = $this->templateService->hitungJadwalTahapan($rumah, $rumah->jadwal_progres_mulai);
+        $templateTahapOpsi = $this->templateService->opsiComboboxTahap($rumah);
+        $hasHasilSurvei = $this->templateService->analisisHasilSurvei($rumah)['has_survei'];
+
+        return view('rumah.edit', compact(
+            'rumah',
+            'kabupatenList',
+            'kecamatanDirect',
+            'surveyorList',
+            'nikPlain',
+            'noKkPlain',
+            'selectedWilayah',
+            'jadwalRingkasan',
+            'templateTahapOpsi',
+            'hasHasilSurvei'
+        ));
     }
 
     public function update(Request $request, RumahWarga $rumah)
@@ -551,6 +607,10 @@ class RumahController extends Controller
             'no_kk'                 => $isDraft ? 'nullable|string|size:16' : 'required|string|size:16',
             'jumlah_anggota'        => 'nullable|integer|min:1',
             'luas_rumah'            => 'nullable|numeric|min:0',
+            'luas_tanah'            => 'nullable|numeric|min:0',
+            'tahun_dibangun'        => 'nullable|integer|min:1900|max:' . (now()->year + 1),
+            'jumlah_ruang'          => 'nullable|integer|min:0|max:99',
+            'jumlah_lantai'         => 'nullable|integer|min:1|max:20',
             'pekerjaan'             => 'nullable|string|max:100',
             'penghasilan'           => 'nullable|numeric|min:0',
             'status_kepemilikan'    => 'nullable|in:milik_sendiri,sewa,menumpang,lainnya',
@@ -559,14 +619,38 @@ class RumahController extends Controller
             'kelurahan_id'          => 'nullable|exists:wilayah,id',
             'rw_text'               => 'nullable|string|max:10',
             'rt_text'               => 'nullable|string|max:10',
-            'surveyor_id'               => 'required|exists:users,id',
-            'jadwal_progres_mulai'      => 'nullable|date',
-            'jadwal_progres_selesai'    => 'nullable|date|after_or_equal:jadwal_progres_mulai',
-            'target_progres_persentase' => 'nullable|integer|between:0,100',
-            'target_progres_tahap'      => 'nullable|string|max:100',
+            'surveyor_id'                 => 'required|exists:users,id',
+            'jadwal_progres_mulai'        => $isDraft ? 'nullable|date' : 'required|date',
+            'jadwal_progres_selesai'      => $isDraft ? 'nullable|date|after_or_equal:jadwal_progres_mulai' : 'required|date|after_or_equal:jadwal_progres_mulai',
+            'target_progres_tahap'        => 'nullable|string|max:100',
+            'target_progres_tahap_custom' => 'nullable|string|max:100',
         ];
 
-        $validated = $request->validate($rules);
+        $validated = $request->validate($rules, [
+            'jadwal_progres_mulai.required' => 'Tanggal mulai estimasi progres renovasi wajib diisi.',
+            'jadwal_progres_selesai.required' => 'Tanggal selesai estimasi progres renovasi wajib diisi.',
+            'jadwal_progres_selesai.after_or_equal' => 'Tanggal selesai estimasi tidak boleh lebih awal dari tanggal mulai estimasi.',
+        ]);
+
+        // Resolusi Combobox Target Tahap (mendukung opsi "Lainnya" kustom)
+        if (($validated['target_progres_tahap'] ?? null) === '__lainnya__') {
+            $custom = trim((string) ($validated['target_progres_tahap_custom'] ?? ''));
+            $validated['target_progres_tahap'] = $custom !== '' ? $custom : null;
+        }
+        unset($validated['target_progres_tahap_custom']);
+
+        // Validasi kecukupan rentang tanggal estimasi terhadap akumulasi hari tahapan rumah ini
+        if (!empty($validated['jadwal_progres_mulai']) && !empty($validated['jadwal_progres_selesai'])) {
+            if ($errorJadwal = $this->templateService->validasiRentangJadwal(
+                $rumah,
+                (string) $validated['jadwal_progres_mulai'],
+                (string) $validated['jadwal_progres_selesai']
+            )) {
+                throw ValidationException::withMessages([
+                    'jadwal_progres_selesai' => $errorJadwal,
+                ]);
+            }
+        }
 
         // Resolusi RT/RW hierarki sesuai Kemendagri
         if ($request->filled('kelurahan_id') && $request->filled('rt_text') && $request->filled('rw_text')) {

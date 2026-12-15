@@ -69,8 +69,26 @@
             <h2 class="text-lg font-semibold text-slate-900 mb-3 pb-2 border-b">Data Rumah</h2>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Luas Rumah (m²)</label>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Luas Bangunan (m²)</label>
                     <input type="number" name="luas_rumah" value="{{ old('luas_rumah') }}" step="0.01" min="0" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Mis. 36.50">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Luas Tanah (m²) <span class="text-xs font-normal text-slate-400">(Opsional)</span></label>
+                    <input type="number" name="luas_tanah" value="{{ old('luas_tanah') }}" step="0.01" min="0" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Mis. 60.00">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">Tahun Dibangun <span class="text-xs font-normal text-slate-400">(Opsional)</span></label>
+                    <input type="number" name="tahun_dibangun" value="{{ old('tahun_dibangun') }}" min="1900" max="{{ now()->year + 1 }}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Mis. 2008">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Jumlah Ruang <span class="text-xs font-normal text-slate-400">(Opsional)</span></label>
+                        <input type="number" name="jumlah_ruang" value="{{ old('jumlah_ruang') }}" min="0" max="99" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Mis. 3">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Jumlah Lantai <span class="text-xs font-normal text-slate-400">(Opsional)</span></label>
+                        <input type="number" name="jumlah_lantai" value="{{ old('jumlah_lantai') }}" min="1" max="20" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm" placeholder="Mis. 1">
+                    </div>
                 </div>
 
                 {{-- Cascading Wilayah: Kabupaten/Kota -> Kecamatan -> Kelurahan -> RW & RT --}}
@@ -164,29 +182,8 @@
             </div>
         </div>
 
-        {{-- Jadwal Estimasi Progres Renovasi (SCRUM-191) --}}
-        <div>
-            <h2 class="text-lg font-semibold text-slate-900 mb-1 pb-2 border-b">Jadwal Estimasi Progres Renovasi <span class="text-xs font-normal text-slate-400">(Opsional)</span></h2>
-            <p class="text-xs text-slate-500 mb-3">Tentukan rentang waktu estimasi pengisian progres renovasi. Jika surveyor mengisi di luar rentang ini, sistem akan meminta konfirmasi dan menandainya sebagai anomali di Audit Log.</p>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Tanggal Mulai Estimasi</label>
-                    <input type="date" name="jadwal_progres_mulai" value="{{ old('jadwal_progres_mulai') }}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Tanggal Selesai Estimasi</label>
-                    <input type="date" name="jadwal_progres_selesai" value="{{ old('jadwal_progres_selesai') }}" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Target Progres (%) <span class="text-xs font-normal text-slate-400">(Opsional)</span></label>
-                    <input type="number" name="target_progres_persentase" value="{{ old('target_progres_persentase') }}" min="0" max="100" placeholder="Mis. 100" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-1">Target Tahap <span class="text-xs font-normal text-slate-400">(Opsional)</span></label>
-                    <input type="text" name="target_progres_tahap" value="{{ old('target_progres_tahap') }}" maxlength="100" placeholder="Mis. Finishing" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
-                </div>
-            </div>
-        </div>
+        {{-- Jadwal Estimasi Progres Renovasi (Wajib & Tervalidasi Template) --}}
+        @include('rumah.partials.jadwal-estimasi-fields')
 
         {{-- Catatan Koordinat GPS: hanya diisi oleh Surveyor di lapangan --}}
         <div class="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 flex items-start gap-2.5 text-xs text-slate-600">

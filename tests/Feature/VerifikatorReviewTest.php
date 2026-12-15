@@ -283,4 +283,45 @@ class VerifikatorReviewTest extends TestCase
             'status_ke' => RumahWarga::STATUS_LAYAK_HUNI,
         ]);
     }
+
+    public function test_halaman_review_verifikator_tampilkan_data_fisik_aktual_tanpa_dummy_dan_hover_hijau_pekat(): void
+    {
+        $rumahKosong = $this->createRumahDiajukan('Warga Tanpa Fisik');
+        $rumahKosong->update([
+            'luas_rumah'     => null,
+            'luas_tanah'     => null,
+            'tahun_dibangun' => null,
+            'jumlah_ruang'   => null,
+            'jumlah_lantai'  => null,
+        ]);
+
+        // Saat kosong tidak boleh menampilkan nilai dummy hardcoded (2008 / 48 m² / Jumlah kamar)
+        $this->actingAs($this->verifikator)
+            ->get("/verifikator/survei/{$rumahKosong->id}")
+            ->assertOk()
+            ->assertSee('Jumlah ruang')
+            ->assertDontSee('Jumlah kamar')
+            ->assertDontSee('48 m²')
+            ->assertDontSee('72 m²')
+            ->assertDontSee('>2008<', false)
+            ->assertSee('hover:bg-[#1D4034]', false);
+
+        // Saat diisi Admin, data aktual tampil persis sesuai database
+        $rumahKosong->update([
+            'luas_rumah'     => 38.50,
+            'luas_tanah'     => 64.00,
+            'tahun_dibangun' => 2015,
+            'jumlah_ruang'   => 4,
+            'jumlah_lantai'  => 2,
+        ]);
+
+        $this->actingAs($this->verifikator)
+            ->get("/verifikator/survei/{$rumahKosong->id}")
+            ->assertOk()
+            ->assertSee('38.50 m²')
+            ->assertSee('64.00 m²')
+            ->assertSee('2015')
+            ->assertSee('4 ruang')
+            ->assertSee('2 lantai');
+    }
 }
