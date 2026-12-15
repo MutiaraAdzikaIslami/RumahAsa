@@ -103,7 +103,7 @@
             <p class="text-sm font-bold text-slate-800">{{ $rumah->alamat ?? '-' }}</p>
             <p class="text-xs text-slate-500">
                 @if ($rumah->wilayah)
-                    {{ $rumah->wilayah->nama }}, {{ strtoupper($rumah->wilayah->tingkat) }}
+                    {{ $rumah->wilayahSingkat() }}
                 @else
                     -
                 @endif
@@ -135,27 +135,27 @@
         <div class="grid grid-cols-2 md:grid-cols-3 gap-y-5 gap-x-6">
             <div>
                 <span class="text-xs text-slate-400 block mb-1">Luas bangunan</span>
-                <span class="text-sm font-bold text-slate-900">{{ $rumah->luas_rumah ? $rumah->luas_rumah . ' m²' : '48 m²' }}</span>
+                <span class="text-sm font-bold text-slate-900">{{ $rumah->luas_rumah !== null ? $rumah->luas_rumah . ' m²' : '-' }}</span>
             </div>
             <div>
                 <span class="text-xs text-slate-400 block mb-1">Luas tanah</span>
-                <span class="text-sm font-bold text-slate-900">{{ $rumah->luas_rumah ? round($rumah->luas_rumah * 1.5) . ' m²' : '72 m²' }}</span>
+                <span class="text-sm font-bold text-slate-900">{{ $rumah->luas_tanah !== null ? $rumah->luas_tanah . ' m²' : '-' }}</span>
             </div>
             <div>
                 <span class="text-xs text-slate-400 block mb-1">Tahun dibangun</span>
-                <span class="text-sm font-bold text-slate-900">2008</span>
+                <span class="text-sm font-bold text-slate-900">{{ $rumah->tahun_dibangun ?? '-' }}</span>
             </div>
             <div>
                 <span class="text-xs text-slate-400 block mb-1">Status hunian</span>
-                <span class="text-sm font-bold text-slate-900">{{ $rumah->status_kepemilikan === 'milik_sendiri' ? 'Dihuni pemilik' : str_replace('_', ' ', ucfirst($rumah->status_kepemilikan ?? 'Dihuni pemilik')) }}</span>
+                <span class="text-sm font-bold text-slate-900">{{ $rumah->status_kepemilikan === 'milik_sendiri' ? 'Dihuni pemilik' : ($rumah->status_kepemilikan ? str_replace('_', ' ', ucfirst($rumah->status_kepemilikan)) : '-') }}</span>
             </div>
             <div>
-                <span class="text-xs text-slate-400 block mb-1">Jumlah kamar</span>
-                <span class="text-sm font-bold text-slate-900">{{ max(1, round(($rumah->jumlah_anggota ?? 4) / 2)) }} kamar</span>
+                <span class="text-xs text-slate-400 block mb-1">Jumlah ruang</span>
+                <span class="text-sm font-bold text-slate-900">{{ $rumah->jumlah_ruang !== null ? $rumah->jumlah_ruang . ' ruang' : '-' }}</span>
             </div>
             <div>
                 <span class="text-xs text-slate-400 block mb-1">Jumlah lantai</span>
-                <span class="text-sm font-bold text-slate-900">1 lantai</span>
+                <span class="text-sm font-bold text-slate-900">{{ $rumah->jumlah_lantai !== null ? $rumah->jumlah_lantai . ' lantai' : '-' }}</span>
             </div>
         </div>
     </div>
@@ -367,7 +367,7 @@
 
                     <button type="submit"
                             @click="submitTetapkan($event)"
-                            class="w-full py-4 bg-[#8FAEA2] hover:bg-[#7D9E92] text-white font-bold text-sm rounded-xl shadow-sm transition">
+                            class="w-full py-4 bg-[#8FAEA2] hover:bg-[#1D4034] focus:bg-[#1D4034] active:bg-[#152C23] text-white font-bold text-sm rounded-xl shadow-sm transition duration-200 cursor-pointer">
                         Tetapkan Keputusan
                     </button>
                 </div>
