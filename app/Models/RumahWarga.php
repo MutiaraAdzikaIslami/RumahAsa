@@ -22,6 +22,7 @@ class RumahWarga extends Model
         'no_kk_enc', 'no_kk_hash',
         'jumlah_anggota',
         'luas_rumah',
+        'luas_tanah', 'tahun_dibangun', 'jumlah_ruang', 'jumlah_lantai',
         'pekerjaan', 'penghasilan', 'status_kepemilikan',
         'alamat',
         'latitude', 'longitude',
@@ -33,6 +34,10 @@ class RumahWarga extends Model
 
     protected $casts = [
         'luas_rumah'                => 'decimal:2',
+        'luas_tanah'                => 'decimal:2',
+        'tahun_dibangun'            => 'integer',
+        'jumlah_ruang'              => 'integer',
+        'jumlah_lantai'             => 'integer',
         'latitude'                  => 'decimal:7',
         'longitude'                 => 'decimal:7',
         'penghasilan'               => 'decimal:2',

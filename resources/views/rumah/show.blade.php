@@ -91,8 +91,24 @@
                 <p>{{ str_replace('_', ' ', ucfirst($rumah->status_kepemilikan)) }}</p>
             </div>
             <div>
-                <p class="text-slate-500 text-xs">Luas Rumah</p>
+                <p class="text-slate-500 text-xs">Luas Bangunan</p>
                 <p>{{ $rumah->luas_rumah ? $rumah->luas_rumah . ' m²' : '-' }}</p>
+            </div>
+            <div>
+                <p class="text-slate-500 text-xs">Luas Tanah</p>
+                <p>{{ $rumah->luas_tanah ? $rumah->luas_tanah . ' m²' : '-' }}</p>
+            </div>
+            <div>
+                <p class="text-slate-500 text-xs">Tahun Dibangun</p>
+                <p>{{ $rumah->tahun_dibangun ?? '-' }}</p>
+            </div>
+            <div>
+                <p class="text-slate-500 text-xs">Jumlah Ruang</p>
+                <p>{{ $rumah->jumlah_ruang !== null ? $rumah->jumlah_ruang . ' ruang' : '-' }}</p>
+            </div>
+            <div>
+                <p class="text-slate-500 text-xs">Jumlah Lantai</p>
+                <p>{{ $rumah->jumlah_lantai !== null ? $rumah->jumlah_lantai . ' lantai' : '-' }}</p>
             </div>
         </div>
     </div>
