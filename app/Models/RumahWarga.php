@@ -115,6 +115,13 @@ class RumahWarga extends Model
         return $this->hasMany(SurveiKelayakan::class, 'rumah_id');
     }
 
+    public function tahapRenovasi(): HasMany
+    {
+        return $this->hasMany(RumahTahapRenovasi::class, 'rumah_id')
+            ->orderBy('urutan')
+            ->orderBy('id');
+    }
+
     public function surveiAktif()
     {
         return $this->survei()->first();

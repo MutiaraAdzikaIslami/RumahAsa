@@ -5,6 +5,7 @@ namespace App\Modules\Bantuan\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\PenerimaBantuan;
 use App\Models\RumahWarga;
+use App\Modules\Bantuan\Services\TemplateRenovasiService;
 use App\Modules\Core\Services\AuditLogger;
 use App\Modules\Workflow\Services\StatusWorkflow;
 use App\Support\NominalFormatter;
@@ -21,6 +22,7 @@ class PenyaluranController extends Controller
     public function __construct(
         private readonly StatusWorkflow $workflow,
         private readonly AuditLogger $auditLogger,
+        private readonly TemplateRenovasiService $templateService,
     ) {
     }
 
@@ -44,45 +46,33 @@ class PenyaluranController extends Controller
         }
 
         $data = $request->validate([
-            'tanggal_bantuan'           => 'required|date_format:Y-m-d',
-            'jenis_bantuan'             => 'required|string|max:100',
-            'sumber_program'            => 'required|string|max:100',
-            'nominal'                   => 'required|numeric|min:0',
-            'nomor_sk'                  => 'required|string|max:100',
-            'jadwal_progres_mulai'      => 'nullable|date',
-            'jadwal_progres_selesai'    => 'nullable|date|after_or_equal:jadwal_progres_mulai',
-            'target_progres_persentase' => 'nullable|integer|between:0,100',
-            'target_progres_tahap'      => 'nullable|string|max:100',
+            'tanggal_bantuan' => 'required|date_format:Y-m-d',
+            'jenis_bantuan'   => 'required|string|max:100',
+            'sumber_program'  => 'required|string|max:100',
+            'nominal'         => 'required|numeric|min:0',
+            'nomor_sk'        => 'required|string|max:100',
         ]);
 
-        $jadwalData = [];
-        foreach (['jadwal_progres_mulai', 'jadwal_progres_selesai', 'target_progres_persentase', 'target_progres_tahap'] as $jadwalKey) {
-            if ($request->filled($jadwalKey)) {
-                $jadwalData[$jadwalKey] = $data[$jadwalKey];
-            }
-            unset($data[$jadwalKey]);
-        }
-
-        DB::transaction(function () use ($rumah, $data, $jadwalData) {
+        // RBAC: Verifikator hanya mencatat penyaluran bantuan (bukan mengedit data rumah/jadwal milik Admin).
+        DB::transaction(function () use ($rumah, $data) {
             $bantuan = PenerimaBantuan::create($data + [
                 'rumah_id'       => $rumah->id,
                 'status_bantuan' => 'Disalurkan',
             ]);
-
-            if (!empty($jadwalData)) {
-                $rumah->update($jadwalData);
-            }
 
             $this->workflow->mulaiRenovasi(
                 $rumah,
                 "Bantuan disalurkan: {$data['jenis_bantuan']} (SK {$data['nomor_sk']})"
             );
 
+            // Otomatis turunkan template tahapan renovasi rumah berdasarkan hasil survei
+            $this->templateService->sinkronkanTemplateUntukRumah($rumah);
+
             $this->auditLogger->catat(
                 aksi:      AuditLog::AKSI['BANTUAN_CREATE'],
                 entitas:   'penerima_bantuan',
                 entitasId: $bantuan->id,
-                dataBaru:  ['rumah_id' => $rumah->id] + $data + $jadwalData,
+                dataBaru:  ['rumah_id' => $rumah->id] + $data,
             );
         });
 

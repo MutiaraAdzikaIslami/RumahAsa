@@ -25,6 +25,8 @@ Route::get('/foto/{foto}',     [ProgresRenovasiController::class, 'showFoto'])->
 Route::middleware('role:surveyor')->group(function () {
     Route::get('/{rumah}/progres/create',          [ProgresRenovasiController::class, 'create'])->name('progres.create');
     Route::post('/{rumah}/progres',                [ProgresRenovasiController::class, 'store'])->name('progres.store');
+    Route::put('/{rumah}/progres/template',        [ProgresRenovasiController::class, 'updateTemplate'])->name('progres.template.update');
+    Route::post('/{rumah}/progres/template/reset', [ProgresRenovasiController::class, 'resetTemplate'])->name('progres.template.reset');
     Route::get('/{rumah}/progres/{progres}/edit',  [ProgresRenovasiController::class, 'edit'])->name('progres.edit');
     Route::put('/{rumah}/progres/{progres}',       [ProgresRenovasiController::class, 'update'])->name('progres.update');
     Route::delete('/{rumah}/progres/{progres}',    [ProgresRenovasiController::class, 'destroy'])->name('progres.destroy');

@@ -54,6 +54,8 @@ class RumahManagementTest extends TestCase
             'alamat'                => 'Jl. Test No. 123',
             'wilayah_id'            => $this->rt->id,
             'surveyor_id'           => $this->surveyor->id,
+            'jadwal_progres_mulai'  => '2027-01-01',
+            'jadwal_progres_selesai'=> '2027-03-15',
             'action'                => 'save',
         ]);
 
@@ -101,6 +103,8 @@ class RumahManagementTest extends TestCase
             'alamat'                => 'Jl. Duplicate',
             'wilayah_id'            => $this->rt->id,
             'surveyor_id'           => $this->surveyor->id,
+            'jadwal_progres_mulai'  => '2027-01-01',
+            'jadwal_progres_selesai'=> '2027-03-15',
             'action'                => 'save',
         ]);
 
@@ -149,6 +153,8 @@ class RumahManagementTest extends TestCase
             'alamat'                => 'Jl. Audit',
             'wilayah_id'            => $this->rt->id,
             'surveyor_id'           => $this->surveyor->id,
+            'jadwal_progres_mulai'  => '2027-01-01',
+            'jadwal_progres_selesai'=> '2027-03-15',
             'action'                => 'save',
         ]);
 
@@ -193,6 +199,8 @@ class RumahManagementTest extends TestCase
             'rw_text'              => '005',
             'rt_text'              => '003',
             'surveyor_id'          => $this->surveyor->id,
+            'jadwal_progres_mulai' => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
             'action'               => 'save',
         ]);
 
@@ -214,6 +222,8 @@ class RumahManagementTest extends TestCase
             'surveyor_id'          => $this->surveyor->id,
             'latitude'             => -7.1234567,
             'longitude'            => 112.7654321,
+            'jadwal_progres_mulai' => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
             'action'               => 'save',
         ])->assertRedirect();
 
@@ -322,6 +332,8 @@ class RumahManagementTest extends TestCase
             'alamat'               => 'Jl. Rungkut No. 1',
             'wilayah_id'           => $kelSby->id,
             'surveyor_id'          => $surveyorSda->id,
+            'jadwal_progres_mulai' => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
             'action'               => 'save',
         ]);
         $resGagal->assertSessionHasErrors('surveyor_id');
@@ -334,6 +346,8 @@ class RumahManagementTest extends TestCase
             'alamat'               => 'Jl. Rungkut No. 1',
             'wilayah_id'           => $kelSby->id,
             'surveyor_id'          => $surveyorSby->id,
+            'jadwal_progres_mulai' => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
             'action'               => 'save',
         ]);
         $resSukses->assertRedirect();
@@ -353,6 +367,8 @@ class RumahManagementTest extends TestCase
             'alamat'               => 'Jl. Desimal No. 1',
             'wilayah_id'           => $this->rt->id,
             'surveyor_id'          => $this->surveyor->id,
+            'jadwal_progres_mulai' => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
             'action'               => 'save',
         ])->assertRedirect();
 
@@ -397,6 +413,8 @@ class RumahManagementTest extends TestCase
             'alamat'               => 'Jl. Kedung Baruk Asri No. 77',
             'wilayah_id'           => $kelSby->id,
             'surveyor_id'          => $dini->id,
+            'jadwal_progres_mulai' => '2027-01-01',
+            'jadwal_progres_selesai' => '2027-03-15',
             'action'               => 'save',
         ])->assertRedirect();
 

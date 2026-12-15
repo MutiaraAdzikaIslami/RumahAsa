@@ -94,6 +94,12 @@
     @endcanany
 
     {{-- Menu Khusus Admin --}}
+    @can('admin')
+    <a href="{{ route('kelola-bantuan.index') }}" @if ($isDrawer) @click="mobileNavOpen = false" @endif class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ request()->routeIs('kelola-bantuan.*') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
+        <i data-lucide="sliders-horizontal" class="w-4 h-4 shrink-0"></i>
+        <span>Kelola Data Bantuan</span>
+    </a>
+    @endcan
     @can('manage-wilayah')
     <a href="{{ route('wilayah.view') }}" @if ($isDrawer) @click="mobileNavOpen = false" @endif class="ra-nav-link flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm hover:bg-forest-light {{ request()->routeIs('wilayah.*') ? 'bg-forest-light font-semibold shadow-2xs' : '' }}">
         <i data-lucide="map" class="w-4 h-4 shrink-0"></i>

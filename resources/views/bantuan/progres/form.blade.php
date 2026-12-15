@@ -6,8 +6,16 @@
 @php
     $jadwalMulai = $rumah->jadwal_progres_mulai?->format('Y-m-d');
     $jadwalSelesai = $rumah->jadwal_progres_selesai?->format('Y-m-d');
-    $targetPersen = $rumah->target_progres_persentase;
     $persenTerakhir = $bantuan->progresTerakhir();
+    $tahapanDinamis = $jadwalTahapan['items'] ?? [];
+    $opsiTahapList = $opsiTahapCombobox ?? collect($tahapanDinamis)->pluck('nama_tahap')->all();
+    $currentTahapRaw = old('tahap_pekerjaan', $progres?->tahap_pekerjaan ?? ($opsiTahapList[0] ?? ''));
+    $isCustomTahapInit = $currentTahapRaw === '__lainnya__'
+        || ($currentTahapRaw !== '' && !in_array($currentTahapRaw, $opsiTahapList, true));
+    $selectedTahapDropdown = $isCustomTahapInit ? '__lainnya__' : $currentTahapRaw;
+    $customTahapValue = $currentTahapRaw === '__lainnya__'
+        ? old('tahap_pekerjaan_custom', '')
+        : ($isCustomTahapInit ? $currentTahapRaw : '');
     $tanggalBantuanStr = $bantuan->tanggal_bantuan instanceof \Carbon\CarbonInterface
         ? $bantuan->tanggal_bantuan->format('Y-m-d')
         : ($bantuan->tanggal_bantuan ? substr((string) $bantuan->tanggal_bantuan, 0, 10) : null);
@@ -22,10 +30,11 @@
 <div x-data="{
         jadwalMulai: @js($jadwalMulai),
         jadwalSelesai: @js($jadwalSelesai),
-        targetPersen: @js($targetPersen),
         tanggalBantuan: @js($tanggalBantuanStr),
         riwayatProgres: @js($riwayatProgresJs),
         editProgresId: @js($editProgresId),
+        tahapSelect: @js($selectedTahapDropdown),
+        tahapCustom: @js($customTahapValue),
         modalGagalOpen: {{ $errors->any() ? 'true' : 'false' }},
         modalGagalJudul: 'Gagal Menyimpan Progres',
         modalGagalPesan: @js($serverErrorMessage ?: ''),
@@ -96,8 +105,6 @@
                 alasan = `Tanggal progres (${tgl}) lebih awal dari jadwal mulai estimasi (${this.jadwalMulai}).`;
             } else if (tgl && this.jadwalSelesai && tgl > this.jadwalSelesai) {
                 alasan = `Tanggal progres (${tgl}) melewati batas jadwal selesai estimasi (${this.jadwalSelesai}).`;
-            } else if (tgl && this.jadwalSelesai && this.targetPersen !== null && tgl === this.jadwalSelesai && persen < this.targetPersen) {
-                alasan = `Persentase progres (${persen}%) belum mencapai target estimasi (${this.targetPersen}%) pada batas jadwal (${this.jadwalSelesai}).`;
             }
 
             if (alasan) {
@@ -158,10 +165,9 @@
                 <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-700 flex-shrink-0 mt-0.5"></i>
                 <div>
                     <p class="font-bold">Jadwal Estimasi Progres: {{ $rumah->jadwalProgresLabel() }}</p>
-                    @if ($rumah->target_progres_persentase !== null || $rumah->target_progres_tahap)
+                    @if ($rumah->target_progres_tahap)
                         <p class="text-amber-800 mt-0.5">
-                            Target: {{ $rumah->target_progres_persentase !== null ? $rumah->target_progres_persentase . '%' : '' }}
-                            {{ $rumah->target_progres_tahap ? '· ' . $rumah->target_progres_tahap : '' }}
+                            Target Tahap: <strong>{{ $rumah->target_progres_tahap }}</strong>
                         </p>
                     @endif
                 </div>
@@ -178,35 +184,33 @@
                 @method('PUT')
             @endif
 
-            {{-- Tahap Pekerjaan --}}
+            {{-- Tahap Pekerjaan (Combobox Template Dinamis + Opsi Lainnya) --}}
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1.5">
                     Tahap pekerjaan <span class="text-red-500">*</span>
                 </label>
-                @php
-                    $tahapList = [
-                        'Persiapan',
-                        'Pekerjaan Pondasi',
-                        'Pekerjaan Struktur',
-                        'Pekerjaan Dinding',
-                        'Pekerjaan Atap',
-                        'Pekerjaan Lantai',
-                        'Sanitasi / MCK',
-                        'Finishing',
-                    ];
-                    $currentTahap = old('tahap_pekerjaan', $progres?->tahap_pekerjaan);
-                @endphp
                 <div class="space-y-2">
-                    <select name="tahap_pekerjaan" required
+                    <select name="tahap_pekerjaan"
+                            x-model="tahapSelect"
+                            required
                             class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-700 shadow-sm cursor-pointer">
-                        <option value="">Pilih tahap renovasi lapangan</option>
-                        @foreach ($tahapList as $t)
-                            <option value="{{ $t }}" {{ $currentTahap === $t ? 'selected' : '' }}>{{ $t }}</option>
+                        <option value="">Pilih tahap renovasi dari template</option>
+                        @foreach ($tahapanDinamis as $t)
+                            <option value="{{ $t['nama_tahap'] }}">
+                                {{ $t['nama_tahap'] }} ({{ $t['estimasi_hari'] }} hari{{ !empty($t['tanggal_mulai_label']) ? ' · ' . $t['tanggal_mulai_label'] . '–' . $t['tanggal_selesai_label'] : '' }})
+                            </option>
                         @endforeach
-                        @if ($currentTahap && !in_array($currentTahap, $tahapList))
-                            <option value="{{ $currentTahap }}" selected>{{ $currentTahap }}</option>
-                        @endif
+                        <option value="__lainnya__">Lainnya (Isi kustom...)</option>
                     </select>
+                    <div x-show="tahapSelect === '__lainnya__'" x-cloak>
+                        <input type="text"
+                               name="tahap_pekerjaan_custom"
+                               x-model="tahapCustom"
+                               :required="tahapSelect === '__lainnya__'"
+                               maxlength="150"
+                               placeholder="Tuliskan nama tahap pekerjaan kustom di lapangan..."
+                               class="w-full px-3.5 py-2.5 text-sm bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-700 shadow-sm">
+                    </div>
                 </div>
             </div>
 

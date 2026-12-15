@@ -62,6 +62,14 @@ Route::middleware(['auth', 'must.change.pwd'])->group(function () {
         require __DIR__ . '/../app/Modules/Audit/routes.php';
     });
 
+    // Kelola Data Bantuan (Master Template Tahapan & Estimasi Hari Renovasi) — admin only
+    Route::middleware('role:admin')->prefix('kelola-data-bantuan')->name('kelola-bantuan.')->group(function () {
+        Route::get('/', [\App\Modules\Bantuan\Http\Controllers\KelolaDataBantuanController::class, 'index'])->name('index');
+        Route::post('/template', [\App\Modules\Bantuan\Http\Controllers\KelolaDataBantuanController::class, 'storeTemplate'])->name('template.store');
+        Route::put('/template/{template}', [\App\Modules\Bantuan\Http\Controllers\KelolaDataBantuanController::class, 'updateTemplate'])->name('template.update');
+        Route::delete('/template/{template}', [\App\Modules\Bantuan\Http\Controllers\KelolaDataBantuanController::class, 'destroyTemplate'])->name('template.destroy');
+    });
+
     // scrum-19: Rumah (FR-10, 12, 14)
     Route::prefix('rumah')->name('rumah.')->group(function () {
         require __DIR__ . '/../app/Modules/Rumah/routes.php';
