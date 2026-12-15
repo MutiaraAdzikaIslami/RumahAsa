@@ -62,7 +62,9 @@ class UiFeedbackAndComboboxTest extends TestCase
                 ->get(route('dashboard'))
                 ->assertOk()
                 ->assertSee('window.raAutoCombobox', false)
-                ->assertSee('const THRESHOLD = 10;', false);
+                ->assertSee('const THRESHOLD = 10;', false)
+                ->assertSee('data-ra-combobox-portal', false)
+                ->assertSee('document.body.appendChild(dropdown)', false);
         }
     }
 }

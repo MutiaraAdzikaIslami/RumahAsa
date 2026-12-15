@@ -77,7 +77,7 @@
             }
             100% {
                 opacity: 1;
-                transform: translateY(0);
+                transform: none;
             }
         }
 
@@ -88,7 +88,7 @@
             }
             100% {
                 opacity: 1;
-                transform: translateY(0) scale(1);
+                transform: none;
             }
         }
 
@@ -568,8 +568,14 @@
             function destroyInstance(select) {
                 const inst = instances.get(select);
                 if (!inst) return;
+                if (inst.closeDropdown) {
+                    inst.closeDropdown(false);
+                }
                 if (inst.docClickHandler) {
                     document.removeEventListener('click', inst.docClickHandler);
+                }
+                if (inst.dropdown && inst.dropdown.parentNode) {
+                    inst.dropdown.parentNode.removeChild(inst.dropdown);
                 }
                 if (inst.wrapper && inst.wrapper.parentNode) {
                     inst.wrapper.parentNode.removeChild(inst.wrapper);
@@ -633,17 +639,62 @@
                 toggleBtn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>';
 
                 const dropdown = document.createElement('div');
-                dropdown.className = 'hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-[500] max-h-60 overflow-y-auto py-1 text-left';
+                dropdown.setAttribute('data-ra-combobox-portal', '1');
+                dropdown.style.zIndex = '9999';
+                dropdown.className = 'hidden fixed bg-white border border-slate-200 rounded-xl shadow-2xl overflow-y-auto py-1 text-left';
 
                 inputBox.appendChild(input);
                 inputBox.appendChild(toggleBtn);
                 wrapper.appendChild(inputBox);
-                wrapper.appendChild(dropdown);
                 select.insertAdjacentElement('afterend', wrapper);
+                document.body.appendChild(dropdown);
 
                 let isOpen = false;
                 let activeIndex = -1;
                 let filteredOptions = [];
+                let repositionRaf = null;
+
+                function repositionDropdown() {
+                    if (!isOpen) return;
+                    if (!document.body.contains(inputBox)) {
+                        closeDropdown(false);
+                        return;
+                    }
+                    const rect = inputBox.getBoundingClientRect();
+                    if (rect.width === 0 && rect.height === 0) {
+                        closeDropdown(false);
+                        return;
+                    }
+
+                    const viewportW = window.innerWidth;
+                    const viewportH = window.innerHeight;
+                    const dropWidth = Math.max(rect.width, 180);
+                    const leftPos = Math.min(Math.max(8, rect.left), Math.max(8, viewportW - dropWidth - 8));
+                    const spaceBelow = viewportH - rect.bottom - 12;
+                    const spaceAbove = rect.top - 12;
+
+                    dropdown.style.left = `${leftPos}px`;
+                    dropdown.style.width = `${dropWidth}px`;
+
+                    if (spaceBelow >= 200 || spaceBelow >= spaceAbove) {
+                        dropdown.style.top = `${rect.bottom + 4}px`;
+                        dropdown.style.bottom = 'auto';
+                        dropdown.style.maxHeight = `${Math.min(240, Math.max(120, spaceBelow))}px`;
+                    } else {
+                        dropdown.style.top = 'auto';
+                        dropdown.style.bottom = `${viewportH - rect.top + 4}px`;
+                        dropdown.style.maxHeight = `${Math.min(240, Math.max(120, spaceAbove))}px`;
+                    }
+                }
+
+                function scheduleReposition() {
+                    if (!isOpen) return;
+                    if (repositionRaf) cancelAnimationFrame(repositionRaf);
+                    repositionRaf = requestAnimationFrame(() => {
+                        repositionRaf = null;
+                        repositionDropdown();
+                    });
+                }
 
                 function syncFromSelect() {
                     const firstOpt = select.options[0];
@@ -713,6 +764,9 @@
                         input.select();
                     }
                     renderList(clearForSearch ? '' : input.value);
+                    repositionDropdown();
+                    window.addEventListener('scroll', scheduleReposition, true);
+                    window.addEventListener('resize', scheduleReposition);
                 }
 
                 function closeDropdown(restoreSelected = true) {
@@ -720,6 +774,12 @@
                     isOpen = false;
                     input.setAttribute('aria-expanded', 'false');
                     dropdown.classList.add('hidden');
+                    window.removeEventListener('scroll', scheduleReposition, true);
+                    window.removeEventListener('resize', scheduleReposition);
+                    if (repositionRaf) {
+                        cancelAnimationFrame(repositionRaf);
+                        repositionRaf = null;
+                    }
                     if (restoreSelected) {
                         input.value = select.value !== '' ? getSelectedLabel(select) : '';
                     }
@@ -754,11 +814,10 @@
                 });
                 input.addEventListener('input', () => {
                     if (!isOpen) {
-                        isOpen = true;
-                        input.setAttribute('aria-expanded', 'true');
-                        dropdown.classList.remove('hidden');
+                        openDropdown(false);
                     }
                     renderList(input.value);
+                    repositionDropdown();
                 });
                 input.addEventListener('keydown', (e) => {
                     if (e.key === 'ArrowDown') {
@@ -791,7 +850,7 @@
                 select.addEventListener('change', () => syncFromSelect());
 
                 const docClickHandler = (e) => {
-                    if (!wrapper.contains(e.target)) {
+                    if (!wrapper.contains(e.target) && !dropdown.contains(e.target)) {
                         closeDropdown(true);
                     }
                 };
@@ -804,6 +863,7 @@
                     origDisplay,
                     docClickHandler,
                     syncFromSelect,
+                    closeDropdown,
                 });
 
                 syncFromSelect();
