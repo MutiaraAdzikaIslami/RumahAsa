@@ -154,24 +154,29 @@ class PenyaluranBantuanTest extends TestCase
             ->assertSessionHasErrors('nominal');
     }
 
-    public function test_verifikator_dapat_mengisi_jadwal_estimasi_progres_saat_catat_bantuan(): void
+    public function test_verifikator_tidak_mengubah_jadwal_rumah_saat_catat_bantuan_dan_template_tahap_tersinkron(): void
     {
         $rumah = $this->buatRumah('Penerima Bantuan');
+        $rumah->update([
+            'jadwal_progres_mulai'   => '2026-10-01',
+            'jadwal_progres_selesai' => '2026-12-10',
+            'target_progres_tahap'   => 'Finishing',
+        ]);
         $verifikator = $this->buatUser('verifikator');
 
+        // Meski payload dikirim dengan jadwal berbeda, RBAC Verifikator tidak boleh menimpa data rumah milik Admin
         $this->actingAs($verifikator)
             ->post("/bantuan/{$rumah->id}/salurkan", array_merge($this->dataValid(), [
-                'jadwal_progres_mulai'      => '2026-10-05',
-                'jadwal_progres_selesai'    => '2026-11-30',
-                'target_progres_persentase' => 100,
-                'target_progres_tahap'      => 'Finishing',
+                'jadwal_progres_mulai'   => '2026-10-05',
+                'jadwal_progres_selesai' => '2026-11-30',
+                'target_progres_tahap'   => 'Tahap Ilegal',
             ]))
             ->assertRedirect(route('bantuan.index'));
 
         $fresh = $rumah->fresh();
-        $this->assertEquals('2026-10-05', $fresh->jadwal_progres_mulai?->format('Y-m-d'));
-        $this->assertEquals('2026-11-30', $fresh->jadwal_progres_selesai?->format('Y-m-d'));
-        $this->assertSame(100, $fresh->target_progres_persentase);
+        $this->assertEquals('2026-10-01', $fresh->jadwal_progres_mulai?->format('Y-m-d'));
+        $this->assertEquals('2026-12-10', $fresh->jadwal_progres_selesai?->format('Y-m-d'));
         $this->assertSame('Finishing', $fresh->target_progres_tahap);
+        $this->assertGreaterThan(0, $fresh->tahapRenovasi()->count());
     }
 }

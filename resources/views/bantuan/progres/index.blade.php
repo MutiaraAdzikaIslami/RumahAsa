@@ -7,18 +7,17 @@
     $dalamRenovasi = $rumah->status === \App\Models\RumahWarga::STATUS_DALAM_RENOVASI;
     $persenTerakhir = $bantuan->progresTerakhir();
 
-    // 5 Tahapan Renovasi sesuai Mockup Surveyor Halaman 9
-    $tahapanMaster = [
-        ['label' => 'Persiapan',         'min' => 1],
-        ['label' => 'Pekerjaan Atap',    'min' => 25],
-        ['label' => 'Pekerjaan Dinding', 'min' => 50],
-        ['label' => 'Pekerjaan Lantai',  'min' => 75],
-        ['label' => 'Finishing',         'min' => 100],
-    ];
-    $tahapSelesaiCount = collect($tahapanMaster)->filter(fn ($t) => $persenTerakhir >= $t['min'])->count();
+    // Tahapan renovasi dinamis berbasis hasil survei + master Admin (atau kustomisasi Surveyor untuk rumah ini)
+    $tahapanDinamis = $jadwalTahapan['items'] ?? [];
+    $totalHariTemplate = (int) ($jadwalTahapan['total_hari'] ?? 0);
+    $jumlahTahapDinamis = count($tahapanDinamis);
+    $tahapSelesaiCount = collect($tahapanDinamis)->filter(fn ($t) => $persenTerakhir >= (int) ($t['target_persen'] ?? 100))->count();
+
     $jadwalMulai = $rumah->jadwal_progres_mulai?->format('Y-m-d');
     $jadwalSelesai = $rumah->jadwal_progres_selesai?->format('Y-m-d');
-    $targetPersen = $rumah->target_progres_persentase;
+    $rentangJadwalHari = ($rumah->jadwal_progres_mulai && $rumah->jadwal_progres_selesai)
+        ? (int) $rumah->jadwal_progres_mulai->diffInDays($rumah->jadwal_progres_selesai) + 1
+        : null;
     $tanggalBantuanStr = $bantuan->tanggal_bantuan instanceof \Carbon\CarbonInterface
         ? $bantuan->tanggal_bantuan->format('Y-m-d')
         : ($bantuan->tanggal_bantuan ? substr((string) $bantuan->tanggal_bantuan, 0, 10) : null);
@@ -27,11 +26,22 @@
         'persentase'      => (int) $item->persentase,
         'tanggal_progres' => substr((string) $item->tanggal_progres, 0, 10),
     ])->values()->all();
+    $templateRowsJs = collect($tahapanDinamis)->map(fn ($t) => [
+        'template_id'         => $t['template_id'] ?? null,
+        'komponen_kode'       => $t['komponen_kode'] ?? null,
+        'nama_tahap'          => $t['nama_tahap'],
+        'estimasi_hari'       => (int) $t['estimasi_hari'],
+        'catatan_penyesuaian' => $t['catatan_penyesuaian'] ?? '',
+    ])->values()->all();
     $serverErrorMessage = $errors->first();
+    $hasTemplateError = $errors->has('template') || $errors->has('tahap');
+    $oldTambahTahap = old('tahap_pekerjaan', $opsiTahapCombobox[0] ?? '');
+    $oldTambahCustom = old('tahap_pekerjaan_custom', '');
 @endphp
 
 <div x-data="{
-        openModalTambah: {{ $errors->any() ? 'true' : 'false' }},
+        openModalTambah: {{ ($errors->any() && !$hasTemplateError) ? 'true' : 'false' }},
+        openModalTemplate: {{ $hasTemplateError ? 'true' : 'false' }},
         editItemId: null,
         deleteItemId: null,
         lightboxOpen: false,
@@ -39,15 +49,44 @@
         lightboxTitle: '',
         jadwalMulai: @js($jadwalMulai),
         jadwalSelesai: @js($jadwalSelesai),
-        targetPersen: @js($targetPersen),
+        rentangJadwalHari: @js($rentangJadwalHari),
         tanggalBantuan: @js($tanggalBantuanStr),
         riwayatProgres: @js($riwayatProgresJs),
+        tambahTahapSelect: @js($oldTambahTahap),
+        tambahTahapCustom: @js($oldTambahCustom),
+        templateRows: @js($templateRowsJs),
         modalGagalOpen: {{ $errors->any() ? 'true' : 'false' }},
-        modalGagalJudul: 'Gagal Menyimpan Progres',
+        modalGagalJudul: {{ $hasTemplateError ? '\'Template Tahapan Melebihi Jadwal\'' : '\'Gagal Menyimpan Progres\'' }},
         modalGagalPesan: @js($serverErrorMessage ?: ''),
         confirmOutOfSchedule: false,
         alasanLuarJadwal: '',
         pendingForm: null,
+        totalHariDraftTemplate() {
+            return (this.templateRows || []).reduce((sum, row) => sum + (parseInt(row.estimasi_hari, 10) || 0), 0);
+        },
+        tambahBarisTemplate() {
+            this.templateRows.push({
+                template_id: null,
+                komponen_kode: null,
+                nama_tahap: '',
+                estimasi_hari: 3,
+                catatan_penyesuaian: ''
+            });
+        },
+        hapusBarisTemplate(index) {
+            if (this.templateRows.length <= 1) return;
+            this.templateRows.splice(index, 1);
+        },
+        cekTemplateDanSubmit(event) {
+            const total = this.totalHariDraftTemplate();
+            if (this.rentangJadwalHari !== null && total > this.rentangJadwalHari) {
+                event.preventDefault();
+                this.tampilkanGagal(
+                    'Total Hari Template Melebihi Jadwal Estimasi',
+                    `Akumulasi durasi template yang Anda atur (${total} hari) melebihi rentang Jadwal Estimasi rumah ini (${this.rentangJadwalHari} hari). Kurangi estimasi hari atau koordinasikan penyesuaian jadwal dengan Admin.`
+                );
+            }
+        },
         openPhoto(url, title) {
             this.lightboxImage = url;
             this.lightboxTitle = title;
@@ -122,15 +161,13 @@
                 return;
             }
 
-            // 4. Peringatan konfirmasi: cek apakah di luar jadwal estimasi (SCRUM-191)
+            // 4. Peringatan konfirmasi: cek apakah di luar jadwal estimasi
             let alasan = '';
 
             if (tgl && this.jadwalMulai && tgl < this.jadwalMulai) {
                 alasan = `Tanggal progres (${tgl}) lebih awal dari jadwal mulai estimasi (${this.jadwalMulai}).`;
             } else if (tgl && this.jadwalSelesai && tgl > this.jadwalSelesai) {
                 alasan = `Tanggal progres (${tgl}) melewati batas jadwal selesai estimasi (${this.jadwalSelesai}).`;
-            } else if (tgl && this.jadwalSelesai && this.targetPersen !== null && tgl === this.jadwalSelesai && persen < this.targetPersen) {
-                alasan = `Persentase progres (${persen}%) belum mencapai target estimasi (${this.targetPersen}%) pada batas jadwal (${this.jadwalSelesai}).`;
             }
 
             if (alasan) {
@@ -148,7 +185,7 @@
             }
         }
      }"
-     @keydown.escape.window="openModalTambah = false; editItemId = null; deleteItemId = null; lightboxOpen = false; confirmOutOfSchedule = false; modalGagalOpen = false"
+     @keydown.escape.window="openModalTambah = false; openModalTemplate = false; editItemId = null; deleteItemId = null; lightboxOpen = false; confirmOutOfSchedule = false; modalGagalOpen = false"
      class="space-y-6 ra-page-enter">
 
     {{-- Header Section (Mockup Surveyor Halaman 9) --}}
@@ -201,16 +238,18 @@
         </div>
     @endif
 
-    {{-- Banner Jadwal Estimasi Progres (SCRUM-191) --}}
+    {{-- Banner Jadwal Estimasi Progres --}}
     @if ($rumah->jadwalProgresLabel())
         <div class="rounded-2xl border border-amber-200 bg-amber-50/80 px-5 py-3.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2.5">
                 <i data-lucide="calendar-clock" class="w-4 h-4 text-amber-700 flex-shrink-0"></i>
                 <span>
                     <strong>Jadwal Estimasi Progres:</strong> {{ $rumah->jadwalProgresLabel() }}
-                    @if ($rumah->target_progres_persentase !== null || $rumah->target_progres_tahap)
-                        &middot; Target:
-                        <strong>{{ $rumah->target_progres_persentase !== null ? $rumah->target_progres_persentase . '%' : '' }} {{ $rumah->target_progres_tahap }}</strong>
+                    @if ($rentangJadwalHari !== null)
+                        ({{ $rentangJadwalHari }} hari)
+                    @endif
+                    @if ($rumah->target_progres_tahap)
+                        &middot; Target Tahap: <strong>{{ $rumah->target_progres_tahap }}</strong>
                     @endif
                 </span>
             </div>
@@ -259,38 +298,74 @@
         </div>
     </div>
 
-    {{-- Kartu Tahapan Renovasi 5 Langkah (Mockup Surveyor Halaman 9) --}}
-    <div class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-4 ra-card-hover">
-        <div class="flex items-center justify-between">
+    {{-- Kartu Tahapan Renovasi Dinamis (Berbasis Hasil Survei + Estimasi Hari & Tanggal Otomatis) --}}
+    <div id="tahapan-renovasi-card" class="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm space-y-4 ra-card-hover">
+        <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
                 <h2 class="text-base font-extrabold text-slate-900">Tahapan Renovasi</h2>
-                <p class="text-xs text-slate-400 mt-0.5">Posisi pekerjaan saat ini dan tahap berikutnya</p>
+                <p class="text-xs text-slate-500 mt-0.5">
+                    Template otomatis dari hasil survei (komponen selain Baik) &middot; Total estimasi <strong>{{ $totalHariTemplate }} hari</strong>
+                </p>
             </div>
-            <span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
-                {{ max(1, $tahapSelesaiCount) }} dari 5 tahap
-            </span>
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">
+                    {{ $tahapSelesaiCount }} dari {{ max(1, $jumlahTahapDinamis) }} tahap
+                </span>
+                @can('surveyor')
+                    @if ($dalamRenovasi)
+                        <button type="button"
+                                id="btn-edit-template-tahap"
+                                @click="openModalTemplate = true"
+                                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-forest text-xs font-bold transition cursor-pointer">
+                            <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                            <span>Sesuaikan Template</span>
+                        </button>
+                    @endif
+                @endcan
+            </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-5 gap-3 pt-1">
-            @foreach ($tahapanMaster as $idx => $tm)
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 pt-1">
+            @foreach ($tahapanDinamis as $idx => $tm)
                 @php
-                    $isDone = $persenTerakhir >= $tm['min'];
-                    $prevDone = $idx === 0 || $persenTerakhir >= $tahapanMaster[$idx - 1]['min'];
-                    $isCurrent = !$isDone && $prevDone;
+                    $targetPct = (int) ($tm['target_persen'] ?? 100);
+                    $prevTargetPct = $idx === 0 ? 0 : (int) ($tahapanDinamis[$idx - 1]['target_persen'] ?? 0);
+                    $isDone = $persenTerakhir >= $targetPct && $persenTerakhir > 0;
+                    $isCurrent = !$isDone && ($idx === 0 || $persenTerakhir >= $prevTargetPct);
                 @endphp
-                <div class="flex items-center gap-3 p-3 rounded-xl border {{ $isDone ? 'border-emerald-200 bg-emerald-50/40' : ($isCurrent ? 'border-forest bg-forest/5' : 'border-slate-100 bg-slate-50/50') }}">
-                    <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold flex-shrink-0 {{ $isDone ? 'bg-forest text-white' : ($isCurrent ? 'border-2 border-forest text-forest bg-white' : 'bg-slate-200 text-slate-500') }}">
+                <div class="flex items-start gap-3 p-3.5 rounded-xl border {{ $isDone ? 'border-emerald-200 bg-emerald-50/40' : ($isCurrent ? 'border-forest bg-forest/5' : 'border-slate-100 bg-slate-50/60') }}">
+                    <span class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-extrabold flex-shrink-0 mt-0.5 {{ $isDone ? 'bg-forest text-white' : ($isCurrent ? 'border-2 border-forest text-forest bg-white' : 'bg-slate-200 text-slate-500') }}">
                         @if ($isDone)
                             <i data-lucide="check" class="w-3.5 h-3.5"></i>
                         @else
                             {{ $idx + 1 }}
                         @endif
                     </span>
-                    <div class="min-w-0">
-                        <p class="text-xs font-bold {{ ($isDone || $isCurrent) ? 'text-slate-900' : 'text-slate-400' }} truncate">{{ $tm['label'] }}</p>
-                        <p class="text-[10px] {{ $isCurrent ? 'text-forest font-semibold' : 'text-slate-400' }}">
-                            {{ $isDone ? 'Selesai' : ($isCurrent ? 'Berjalan' : 'Berikutnya') }}
+                    <div class="min-w-0 flex-1 space-y-1">
+                        <p class="text-xs font-bold {{ ($isDone || $isCurrent) ? 'text-slate-900' : 'text-slate-600' }} leading-snug">
+                            {{ $tm['nama_tahap'] }}
                         </p>
+                        <div class="flex flex-wrap items-center gap-1.5 text-[10px]">
+                            <span class="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-bold text-slate-700">
+                                {{ $tm['estimasi_hari'] }} hari
+                            </span>
+                            <span class="{{ $isDone ? 'text-emerald-700 font-semibold' : ($isCurrent ? 'text-forest font-semibold' : 'text-slate-400') }}">
+                                {{ $isDone ? 'Selesai' : ($isCurrent ? 'Berjalan' : 'Berikutnya') }}
+                            </span>
+                        </div>
+                        @if (!empty($tm['tanggal_mulai_label']) && !empty($tm['tanggal_selesai_label']))
+                            <p class="text-[10px] text-slate-500 font-mono">
+                                {{ $tm['tanggal_mulai_label'] }} – {{ $tm['tanggal_selesai_label'] }}
+                            </p>
+                        @endif
+                        @if (!empty($tm['kondisi_survei']))
+                            <span class="inline-block px-1.5 py-0.5 rounded bg-amber-50 border border-amber-200 text-[10px] font-medium text-amber-800">
+                                Survei: {{ $tm['kondisi_survei'] }}
+                            </span>
+                        @endif
+                        @if (!empty($tm['catatan_penyesuaian']))
+                            <p class="text-[10px] text-slate-500 italic">{{ $tm['catatan_penyesuaian'] }}</p>
+                        @endif
                     </div>
                 </div>
             @endforeach
@@ -512,12 +587,26 @@
                         @csrf
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1.5">Tahap pekerjaan <span class="text-rose-600">*</span></label>
-                            <select name="tahap_pekerjaan" required
+                            <select name="tahap_pekerjaan"
+                                    x-model="tambahTahapSelect"
+                                    required
                                     class="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
-                                @foreach (['Persiapan', 'Pondasi', 'Pekerjaan Atap', 'Pekerjaan Dinding', 'Pekerjaan Lantai', 'Finishing'] as $thp)
-                                    <option value="{{ $thp }}" {{ old('tahap_pekerjaan') === $thp ? 'selected' : '' }}>{{ $thp }}</option>
+                                @foreach ($tahapanDinamis as $thp)
+                                    <option value="{{ $thp['nama_tahap'] }}">
+                                        {{ $thp['nama_tahap'] }} ({{ $thp['estimasi_hari'] }} hari{{ !empty($thp['tanggal_mulai_label']) ? ' · ' . $thp['tanggal_mulai_label'] . '–' . $thp['tanggal_selesai_label'] : '' }})
+                                    </option>
                                 @endforeach
+                                <option value="__lainnya__">Lainnya (Isi kustom...)</option>
                             </select>
+                            <div x-show="tambahTahapSelect === '__lainnya__'" x-cloak class="mt-2">
+                                <input type="text"
+                                       name="tahap_pekerjaan_custom"
+                                       x-model="tambahTahapCustom"
+                                       :required="tambahTahapSelect === '__lainnya__'"
+                                       maxlength="150"
+                                       placeholder="Tuliskan nama tahap pekerjaan tambahan di lapangan..."
+                                       class="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
+                            </div>
                         </div>
 
                         <div>
@@ -597,10 +686,29 @@
                         <form method="POST" action="{{ route('bantuan.progres.update', [$rumah, $p]) }}" enctype="multipart/form-data" @submit="cekJadwalDanSubmit($event, {{ $p->id }})" class="space-y-4">
                             @csrf
                             @method('PUT')
-                            <div>
+                            @php
+                                $editInList = in_array($p->tahap_pekerjaan, $opsiTahapCombobox ?? [], true);
+                            @endphp
+                            <div x-data="{ editSelect: @js($editInList ? $p->tahap_pekerjaan : '__lainnya__'), editCustom: @js($editInList ? '' : $p->tahap_pekerjaan) }">
                                 <label class="block text-xs font-bold text-slate-700 mb-1.5">Tahap pekerjaan <span class="text-rose-600">*</span></label>
-                                <input type="text" name="tahap_pekerjaan" value="{{ $p->tahap_pekerjaan }}" required
-                                       class="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
+                                <select name="tahap_pekerjaan"
+                                        x-model="editSelect"
+                                        required
+                                        class="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
+                                    @foreach ($tahapanDinamis as $thp)
+                                        <option value="{{ $thp['nama_tahap'] }}">{{ $thp['nama_tahap'] }} ({{ $thp['estimasi_hari'] }} hari)</option>
+                                    @endforeach
+                                    <option value="__lainnya__">Lainnya (Isi kustom...)</option>
+                                </select>
+                                <div x-show="editSelect === '__lainnya__'" x-cloak class="mt-2">
+                                    <input type="text"
+                                           name="tahap_pekerjaan_custom"
+                                           x-model="editCustom"
+                                           :required="editSelect === '__lainnya__'"
+                                           maxlength="150"
+                                           placeholder="Tuliskan nama tahap pekerjaan kustom..."
+                                           class="w-full px-3.5 py-2.5 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest text-slate-800">
+                                </div>
                             </div>
 
                             <div class="grid grid-cols-2 gap-4">
@@ -672,6 +780,133 @@
                     </div>
                 </div>
             @endforeach
+
+            {{-- ======================================================================= --}}
+            {{-- MODAL POP-UP 2B: EDIT TEMPLATE TAHAPAN KHUSUS RUMAH INI (SURVEYOR)      --}}
+            {{-- ======================================================================= --}}
+            <div x-show="openModalTemplate"
+                 x-cloak
+                 x-transition.opacity.duration.200ms
+                 id="modal-edit-template-surveyor"
+                 class="fixed inset-0 z-50 overflow-y-auto bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+                <div @click.away="openModalTemplate = false"
+                     class="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl border border-slate-200 space-y-5 max-h-[90vh] overflow-y-auto">
+                    <div class="flex items-start justify-between gap-4">
+                        <div>
+                            <p class="text-[11px] font-bold text-amber-600 uppercase tracking-wider">PENYESUAIAN LAPANGAN</p>
+                            <h3 class="text-xl font-extrabold text-slate-900 mt-0.5">Sesuaikan Template Tahapan Rumah Ini</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">
+                                Perubahan hanya berlaku untuk rumah <strong>{{ $rumah->nama_kepala_keluarga }}</strong> (tidak mengubah master template Admin).
+                            </p>
+                        </div>
+                        <button type="button" @click="openModalTemplate = false"
+                                class="w-9 h-9 rounded-xl border border-slate-200 hover:bg-slate-50 flex items-center justify-center text-slate-500 cursor-pointer">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    {{-- Ringkasan Akumulasi Hari vs Jadwal Estimasi --}}
+                    <div class="rounded-xl p-3.5 text-xs border flex flex-wrap items-center justify-between gap-2"
+                         :class="(rentangJadwalHari !== null && totalHariDraftTemplate() > rentangJadwalHari) ? 'bg-rose-50 border-rose-200 text-rose-800' : 'bg-emerald-50 border-emerald-200 text-emerald-900'">
+                        <div>
+                            <strong>Total Akumulasi Template:</strong>
+                            <span x-text="`${totalHariDraftTemplate()} hari (${templateRows.length} tahap)`"></span>
+                        </div>
+                        <template x-if="rentangJadwalHari !== null">
+                            <span class="font-bold"
+                                  x-text="totalHariDraftTemplate() <= rentangJadwalHari ? `Batas Jadwal: ${rentangJadwalHari} hari (Sesuai)` : `Melebihi batas jadwal ${rentangJadwalHari} hari!`"></span>
+                        </template>
+                    </div>
+
+                    <form method="POST"
+                          action="{{ route('bantuan.progres.template.update', $rumah) }}"
+                          @submit="cekTemplateDanSubmit($event)"
+                          class="space-y-4">
+                        @csrf
+                        @method('PUT')
+
+                        <div class="space-y-3">
+                            <template x-for="(row, idx) in templateRows" :key="idx">
+                                <div class="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 space-y-2.5">
+                                    <input type="hidden" :name="`tahap[${idx}][template_id]`" :value="row.template_id ?? ''">
+                                    <input type="hidden" :name="`tahap[${idx}][komponen_kode]`" :value="row.komponen_kode ?? ''">
+
+                                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end">
+                                        <div class="sm:col-span-7">
+                                            <label class="block text-[11px] font-bold text-slate-600 mb-1" x-text="`Tahap ${idx + 1}`"></label>
+                                            <input type="text"
+                                                   :name="`tahap[${idx}][nama_tahap]`"
+                                                   x-model="row.nama_tahap"
+                                                   required
+                                                   maxlength="120"
+                                                   placeholder="Nama tahap pekerjaan..."
+                                                   class="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest">
+                                        </div>
+                                        <div class="sm:col-span-3">
+                                            <label class="block text-[11px] font-bold text-slate-600 mb-1">Estimasi (Hari)</label>
+                                            <input type="number"
+                                                   :name="`tahap[${idx}][estimasi_hari]`"
+                                                   x-model.number="row.estimasi_hari"
+                                                   min="1"
+                                                   max="365"
+                                                   required
+                                                   class="w-full px-3 py-2 text-xs font-bold bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-forest/20 focus:border-forest">
+                                        </div>
+                                        <div class="sm:col-span-2 flex justify-end">
+                                            <button type="button"
+                                                    @click="hapusBarisTemplate(idx)"
+                                                    :disabled="templateRows.length <= 1"
+                                                    class="px-3 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:opacity-40 text-xs font-bold transition cursor-pointer">
+                                                Hapus
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <input type="text"
+                                               :name="`tahap[${idx}][catatan_penyesuaian]`"
+                                               x-model="row.catatan_penyesuaian"
+                                               maxlength="300"
+                                               placeholder="Alasan / catatan penyesuaian lapangan (opsional)..."
+                                               class="w-full px-3 py-1.5 text-[11px] bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-forest">
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                            <button type="button"
+                                    @click="tambahBarisTemplate()"
+                                    class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-forest text-xs font-bold transition cursor-pointer">
+                                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                                <span>Tambah Tahap</span>
+                            </button>
+
+                            <div class="flex items-center gap-2">
+                                <button type="button" @click="openModalTemplate = false"
+                                        class="px-4 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer">
+                                    Batal
+                                </button>
+                                <button type="submit"
+                                        class="px-5 py-2.5 bg-forest hover:bg-forest-light text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer">
+                                    Simpan Penyesuaian
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+
+                    {{-- Form terpisah untuk Reset ke Hasil Survei --}}
+                    <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+                        <span class="text-slate-500">Ingin mengembalikan tahapan otomatis sesuai hasil survei?</span>
+                        <form method="POST" action="{{ route('bantuan.progres.template.reset', $rumah) }}"
+                              onsubmit="return confirm('Reset tahapan renovasi rumah ini kembali ke hasil survei & master Admin?')">
+                            @csrf
+                            <button type="submit" class="text-amber-700 hover:text-amber-900 font-bold underline cursor-pointer">
+                                Reset ke Hasil Survei
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
         @endif
     @endcan
 

@@ -7,6 +7,7 @@ use App\Models\KomponenPenilaian;
 use App\Models\RumahWarga;
 use App\Models\SurveiKelayakan;
 use App\Models\SurveiKomponen;
+use App\Modules\Bantuan\Services\TemplateRenovasiService;
 use App\Modules\Core\Services\AuditLogger;
 use App\Modules\Workflow\Services\StatusWorkflow;
 use Illuminate\Http\Request;
@@ -17,6 +18,7 @@ class SurveiController extends Controller
     public function __construct(
         private readonly AuditLogger $auditLogger,
         private readonly StatusWorkflow $workflow,
+        private readonly TemplateRenovasiService $templateService,
     ) {
     }
 
@@ -96,6 +98,7 @@ class SurveiController extends Controller
 
             $survei->update(['dikirim_at' => now()]);
             $this->workflow->ajukan($rumah);
+            $this->templateService->sinkronkanTemplateUntukRumah($rumah, true);
 
             $this->auditLogger->catat(
                 aksi:      AuditLog::AKSI['SURVEI_SUBMIT'],

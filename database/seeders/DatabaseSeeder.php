@@ -14,6 +14,7 @@ class DatabaseSeeder extends Seeder
             AdminAwalSeeder::class,
             KomponenPenilaianSeeder::class,
             OpsiKondisiSeeder::class,
+            TemplateTahapRenovasiSeeder::class,
         ]);
     }
 }
