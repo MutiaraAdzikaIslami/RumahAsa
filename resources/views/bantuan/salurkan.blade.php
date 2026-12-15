@@ -75,8 +75,7 @@
     <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden">
         <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/40">
             <div>
-                <span class="text-[11px] font-bold text-forest uppercase tracking-wider block">FR-20 &middot; VERIFIKATOR</span>
-                <h2 class="text-xl font-bold text-slate-900 mt-0.5">Catat Bantuan</h2>
+                <h2 class="text-xl font-bold text-slate-900">Catat Bantuan</h2>
                 <p class="text-xs text-slate-500 mt-0.5">Lengkapi informasi bantuan yang diberikan sebelum memulai proses renovasi.</p>
             </div>
             <a href="{{ route('bantuan.index') }}" class="text-slate-400 hover:text-slate-600 transition p-1">
