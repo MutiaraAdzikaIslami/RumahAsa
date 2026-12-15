@@ -54,15 +54,25 @@
         </div>
         
         @if (session('status'))
-            <div class="mb-6 w-full max-w-md p-4 rounded-xl bg-green-50 border border-green-200 text-sm text-green-700 flex items-center gap-3">
-                <i data-lucide="check-circle" class="w-5 h-5"></i>
-                {{ session('status') }}
+            <div data-flash-banner="status"
+                 data-auto-dismiss="5000"
+                 x-data="{ show: true }"
+                 x-init="setTimeout(() => show = false, 5000)"
+                 x-show="show"
+                 class="mb-6 w-full max-w-md p-4 rounded-xl bg-green-50 border border-green-200 text-sm text-green-700 flex items-center gap-3">
+                <i data-lucide="check-circle" class="w-5 h-5 shrink-0"></i>
+                <span>{{ session('status') }}</span>
             </div>
         @endif
         @if (session('warning'))
-            <div class="mb-6 w-full max-w-md p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-700 flex items-center gap-3">
-                <i data-lucide="alert-triangle" class="w-5 h-5"></i>
-                {{ session('warning') }}
+            <div data-flash-banner="warning"
+                 data-auto-dismiss="5000"
+                 x-data="{ show: true }"
+                 x-init="setTimeout(() => show = false, 5000)"
+                 x-show="show"
+                 class="mb-6 w-full max-w-md p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-700 flex items-center gap-3">
+                <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0"></i>
+                <span>{{ session('warning') }}</span>
             </div>
         @endif
         @if ($errors->any())

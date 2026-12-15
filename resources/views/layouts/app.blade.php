@@ -392,15 +392,63 @@
             
             <div class="p-4 sm:p-6 lg:p-8 ra-page-container">
                 @if (session('success'))
-                    <div class="mb-4 p-4 rounded-xl bg-green-50 border border-green-200 text-green-700 text-sm flex items-center gap-3 shadow-2xs">
-                        <i data-lucide="check-circle" class="w-5 h-5"></i>
-                        {{ session('success') }}
+                    <div data-flash-banner="success"
+                         data-auto-dismiss="5000"
+                         x-data="{ show: true }"
+                         x-init="setTimeout(() => show = false, 5000)"
+                         x-show="show"
+                         x-transition:leave="transition ease-in duration-300"
+                         x-transition:leave-start="opacity-100 translate-y-0"
+                         x-transition:leave-end="opacity-0 -translate-y-2"
+                         class="mb-4 p-4 rounded-xl bg-green-50 border border-green-200 text-green-700 text-sm flex items-center justify-between gap-3 shadow-2xs">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <i data-lucide="check-circle" class="w-5 h-5 shrink-0"></i>
+                            <span>{{ session('success') }}</span>
+                        </div>
+                        <button type="button" @click="show = false" aria-label="Tutup notifikasi"
+                                class="text-green-600/70 hover:text-green-900 p-1 rounded-lg transition shrink-0 cursor-pointer">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
                     </div>
                 @endif
                 @if (session('warning'))
-                    <div class="mb-4 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-sm flex items-center gap-3 shadow-2xs">
-                        <i data-lucide="alert-triangle" class="w-5 h-5"></i>
-                        {{ session('warning') }}
+                    <div data-flash-banner="warning"
+                         data-auto-dismiss="5000"
+                         x-data="{ show: true }"
+                         x-init="setTimeout(() => show = false, 5000)"
+                         x-show="show"
+                         x-transition:leave="transition ease-in duration-300"
+                         x-transition:leave-start="opacity-100 translate-y-0"
+                         x-transition:leave-end="opacity-0 -translate-y-2"
+                         class="mb-4 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 text-sm flex items-center justify-between gap-3 shadow-2xs">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <i data-lucide="alert-triangle" class="w-5 h-5 shrink-0"></i>
+                            <span>{{ session('warning') }}</span>
+                        </div>
+                        <button type="button" @click="show = false" aria-label="Tutup notifikasi"
+                                class="text-amber-600/70 hover:text-amber-900 p-1 rounded-lg transition shrink-0 cursor-pointer">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                @endif
+                @if (session('error'))
+                    <div data-flash-banner="error"
+                         data-auto-dismiss="5000"
+                         x-data="{ show: true }"
+                         x-init="setTimeout(() => show = false, 5000)"
+                         x-show="show"
+                         x-transition:leave="transition ease-in duration-300"
+                         x-transition:leave-start="opacity-100 translate-y-0"
+                         x-transition:leave-end="opacity-0 -translate-y-2"
+                         class="mb-4 p-4 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center justify-between gap-3 shadow-2xs">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <i data-lucide="x-circle" class="w-5 h-5 shrink-0"></i>
+                            <span>{{ session('error') }}</span>
+                        </div>
+                        <button type="button" @click="show = false" aria-label="Tutup notifikasi"
+                                class="text-rose-600/70 hover:text-rose-900 p-1 rounded-lg transition shrink-0 cursor-pointer">
+                            <i data-lucide="x" class="w-4 h-4"></i>
+                        </button>
                     </div>
                 @endif
                 @yield('content')
@@ -476,7 +524,330 @@
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             lucide.createIcons();
+            if (window.raAutoCombobox) {
+                window.raAutoCombobox.init();
+            }
         });
+
+        /**
+         * Auto-Combobox Global RumahAsa:
+         * Secara otomatis mengubah setiap elemen <select> yang memiliki > 10 data isian
+         * menjadi Combobox searchable (bisa diketik lalu muncul pilihan cocok) pada seluruh panel role.
+         * Tetap menjaga elemen <select> asli tersinkron penuh (form submit, onchange, Alpine x-model, disabled).
+         */
+        window.raAutoCombobox = (function() {
+            const THRESHOLD = 10;
+            const instances = new WeakMap();
+
+            function countDataOptions(select) {
+                let count = 0;
+                for (let i = 0; i < select.options.length; i++) {
+                    const opt = select.options[i];
+                    if (opt.value !== '' && !opt.disabled) {
+                        count++;
+                    }
+                }
+                return count;
+            }
+
+            function getSelectedLabel(select) {
+                const opt = select.options[select.selectedIndex];
+                return opt ? opt.text.trim() : '';
+            }
+
+            function toggleSiblingDecorativeIcon(select, hide) {
+                const parent = select.parentElement;
+                if (!parent) return;
+                parent.querySelectorAll('svg[data-lucide="chevron-down"], i[data-lucide="chevron-down"]').forEach(el => {
+                    if (!el.closest('.ra-combobox-wrapper')) {
+                        el.style.display = hide ? 'none' : '';
+                    }
+                });
+            }
+
+            function destroyInstance(select) {
+                const inst = instances.get(select);
+                if (!inst) return;
+                if (inst.docClickHandler) {
+                    document.removeEventListener('click', inst.docClickHandler);
+                }
+                if (inst.wrapper && inst.wrapper.parentNode) {
+                    inst.wrapper.parentNode.removeChild(inst.wrapper);
+                }
+                select.style.display = inst.origDisplay || '';
+                select.removeAttribute('data-ra-combobox-active');
+                toggleSiblingDecorativeIcon(select, false);
+                instances.delete(select);
+            }
+
+            function createOrSync(select) {
+                if (!select || select.tagName !== 'SELECT' || select.multiple || select.hasAttribute('data-no-combobox')) {
+                    return;
+                }
+
+                const dataCount = countDataOptions(select);
+                const existing = instances.get(select);
+
+                if (dataCount <= THRESHOLD) {
+                    if (existing) destroyInstance(select);
+                    return;
+                }
+
+                if (existing) {
+                    existing.syncFromSelect();
+                    return;
+                }
+
+                const origDisplay = select.style.display;
+                select.style.display = 'none';
+                select.setAttribute('data-ra-combobox-active', '1');
+                toggleSiblingDecorativeIcon(select, true);
+
+                const wrapper = document.createElement('div');
+                wrapper.className = 'ra-combobox-wrapper relative w-full';
+
+                const isCompact = select.className.includes('text-xs');
+                const isTransparent = select.className.includes('bg-transparent');
+                const leftPadMatch = select.className.match(/\bpl-(9|10|11|12)\b/);
+                const leftPadClass = leftPadMatch ? leftPadMatch[0] : 'pl-3';
+                const inputBox = document.createElement('div');
+                inputBox.className = 'relative flex items-center w-full';
+
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.autocomplete = 'off';
+                input.setAttribute('role', 'combobox');
+                input.setAttribute('aria-autocomplete', 'list');
+                input.setAttribute('aria-expanded', 'false');
+                input.className = isTransparent
+                    ? 'w-full text-xs font-semibold text-slate-700 bg-transparent pr-7 py-0.5 focus:outline-none placeholder-slate-400 disabled:text-slate-400 disabled:cursor-not-allowed'
+                    : (isCompact
+                        ? `w-full ${leftPadClass} pr-8 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-forest/25 focus:border-forest placeholder-slate-400 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed`
+                        : `w-full ${leftPadClass} pr-8 py-2 text-sm text-slate-800 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-forest/25 focus:border-forest placeholder-slate-400 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed`);
+
+                const toggleBtn = document.createElement('button');
+                toggleBtn.type = 'button';
+                toggleBtn.tabIndex = -1;
+                toggleBtn.setAttribute('aria-label', 'Buka daftar pilihan');
+                toggleBtn.className = 'absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5 cursor-pointer disabled:cursor-not-allowed';
+                toggleBtn.innerHTML = '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>';
+
+                const dropdown = document.createElement('div');
+                dropdown.className = 'hidden absolute left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-[500] max-h-60 overflow-y-auto py-1 text-left';
+
+                inputBox.appendChild(input);
+                inputBox.appendChild(toggleBtn);
+                wrapper.appendChild(inputBox);
+                wrapper.appendChild(dropdown);
+                select.insertAdjacentElement('afterend', wrapper);
+
+                let isOpen = false;
+                let activeIndex = -1;
+                let filteredOptions = [];
+
+                function syncFromSelect() {
+                    const firstOpt = select.options[0];
+                    const placeholderText = (firstOpt && firstOpt.value === '') ? firstOpt.text.trim() : 'Ketik untuk mencari...';
+                    input.placeholder = placeholderText;
+                    input.disabled = select.disabled;
+                    toggleBtn.disabled = select.disabled;
+                    if (!isOpen) {
+                        input.value = select.value !== '' ? getSelectedLabel(select) : '';
+                    }
+                }
+
+                function renderList(filterText) {
+                    const q = (filterText || '').trim().toLowerCase();
+                    filteredOptions = [];
+                    for (let i = 0; i < select.options.length; i++) {
+                        const opt = select.options[i];
+                        if (opt.disabled) continue;
+                        const label = opt.text.trim();
+                        if (!q || label.toLowerCase().includes(q)) {
+                            filteredOptions.push({ value: opt.value, label: label });
+                        }
+                    }
+
+                    dropdown.innerHTML = '';
+                    activeIndex = -1;
+
+                    if (filteredOptions.length === 0) {
+                        const empty = document.createElement('div');
+                        empty.className = 'px-3 py-2.5 text-xs text-slate-400 italic';
+                        empty.textContent = `Tidak ditemukan pilihan untuk "${filterText.trim()}"`;
+                        dropdown.appendChild(empty);
+                        return;
+                    }
+
+                    const limit = 120;
+                    const visible = filteredOptions.slice(0, limit);
+                    visible.forEach((item, idx) => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        const isSelected = String(select.value) === String(item.value);
+                        btn.className = `ra-cb-opt w-full text-left px-3 py-2 text-xs flex items-center justify-between gap-2 transition cursor-pointer ${isSelected ? 'bg-emerald-50 text-forest font-bold' : 'text-slate-700 hover:bg-slate-50'}`;
+                        btn.dataset.idx = String(idx);
+                        btn.innerHTML = `<span class="truncate"></span>${isSelected ? '<span class="text-emerald-700 text-[10px] font-bold shrink-0">&#10003;</span>' : ''}`;
+                        btn.querySelector('span').textContent = item.label;
+                        btn.addEventListener('mousedown', (e) => {
+                            e.preventDefault();
+                            selectOption(item);
+                        });
+                        dropdown.appendChild(btn);
+                    });
+
+                    if (filteredOptions.length > limit) {
+                        const more = document.createElement('div');
+                        more.className = 'px-3 py-1.5 text-[11px] text-slate-400 border-t border-slate-100 bg-slate-50/70';
+                        more.textContent = `Menampilkan ${limit} dari ${filteredOptions.length} pilihan — ketik lebih spesifik untuk mempersempit.`;
+                        dropdown.appendChild(more);
+                    }
+                }
+
+                function openDropdown(clearForSearch = false) {
+                    if (select.disabled) return;
+                    isOpen = true;
+                    input.setAttribute('aria-expanded', 'true');
+                    dropdown.classList.remove('hidden');
+                    if (clearForSearch) {
+                        input.select();
+                    }
+                    renderList(clearForSearch ? '' : input.value);
+                }
+
+                function closeDropdown(restoreSelected = true) {
+                    if (!isOpen) return;
+                    isOpen = false;
+                    input.setAttribute('aria-expanded', 'false');
+                    dropdown.classList.add('hidden');
+                    if (restoreSelected) {
+                        input.value = select.value !== '' ? getSelectedLabel(select) : '';
+                    }
+                }
+
+                function selectOption(item) {
+                    const prevVal = select.value;
+                    select.value = item.value;
+                    closeDropdown(false);
+                    input.value = item.value !== '' ? item.label : '';
+                    if (prevVal !== item.value) {
+                        select.dispatchEvent(new Event('input', { bubbles: true }));
+                        select.dispatchEvent(new Event('change', { bubbles: true }));
+                    }
+                }
+
+                function highlightOption(newIdx) {
+                    const buttons = dropdown.querySelectorAll('.ra-cb-opt');
+                    if (buttons.length === 0) return;
+                    if (newIdx < 0) newIdx = buttons.length - 1;
+                    if (newIdx >= buttons.length) newIdx = 0;
+                    activeIndex = newIdx;
+                    buttons.forEach((b, i) => {
+                        b.classList.toggle('bg-slate-100', i === activeIndex);
+                    });
+                    buttons[activeIndex].scrollIntoView({ block: 'nearest' });
+                }
+
+                input.addEventListener('focus', () => openDropdown(true));
+                input.addEventListener('click', () => {
+                    if (!isOpen) openDropdown(true);
+                });
+                input.addEventListener('input', () => {
+                    if (!isOpen) {
+                        isOpen = true;
+                        input.setAttribute('aria-expanded', 'true');
+                        dropdown.classList.remove('hidden');
+                    }
+                    renderList(input.value);
+                });
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        if (!isOpen) openDropdown(false);
+                        highlightOption(activeIndex + 1);
+                    } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        if (!isOpen) openDropdown(false);
+                        highlightOption(activeIndex - 1);
+                    } else if (e.key === 'Enter' && isOpen) {
+                        e.preventDefault();
+                        const target = activeIndex >= 0 ? filteredOptions[activeIndex] : filteredOptions[0];
+                        if (target) selectOption(target);
+                    } else if (e.key === 'Escape') {
+                        closeDropdown(true);
+                    }
+                });
+
+                toggleBtn.addEventListener('click', (e) => {
+                    e.preventDefault();
+                    if (isOpen) {
+                        closeDropdown(true);
+                    } else {
+                        input.focus();
+                        openDropdown(true);
+                    }
+                });
+
+                select.addEventListener('change', () => syncFromSelect());
+
+                const docClickHandler = (e) => {
+                    if (!wrapper.contains(e.target)) {
+                        closeDropdown(true);
+                    }
+                };
+                document.addEventListener('click', docClickHandler);
+
+                instances.set(select, {
+                    wrapper,
+                    input,
+                    dropdown,
+                    origDisplay,
+                    docClickHandler,
+                    syncFromSelect,
+                });
+
+                syncFromSelect();
+            }
+
+            function scanAll(root = document) {
+                root.querySelectorAll('select').forEach(sel => createOrSync(sel));
+            }
+
+            function init() {
+                scanAll(document);
+
+                const observer = new MutationObserver((mutations) => {
+                    const selectsToCheck = new Set();
+                    mutations.forEach(m => {
+                        if (m.type === 'childList') {
+                            if (m.target && m.target.tagName === 'SELECT') {
+                                selectsToCheck.add(m.target);
+                            }
+                            m.addedNodes.forEach(node => {
+                                if (node.nodeType === 1) {
+                                    if (node.tagName === 'SELECT') selectsToCheck.add(node);
+                                    if (node.querySelectorAll) {
+                                        node.querySelectorAll('select').forEach(s => selectsToCheck.add(s));
+                                    }
+                                }
+                            });
+                        } else if (m.type === 'attributes' && m.target && m.target.tagName === 'SELECT') {
+                            selectsToCheck.add(m.target);
+                        }
+                    });
+                    selectsToCheck.forEach(sel => createOrSync(sel));
+                });
+
+                observer.observe(document.body, {
+                    childList: true,
+                    subtree: true,
+                    attributes: true,
+                    attributeFilter: ['disabled'],
+                });
+            }
+
+            return { init, scanAll, createOrSync };
+        })();
     </script>
 </body>
 </html>
