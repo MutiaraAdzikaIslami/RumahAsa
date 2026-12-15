@@ -195,4 +195,55 @@ class ProgresRenovasiTest extends TestCase
             ->assertOk()
             ->assertSee('Peringatan Aktivitas Anomali');
     }
+
+    public function test_anomali_future_date_mendahului_registrasi_dan_backdate_terdeteksi(): void
+    {
+        $rumah = $this->buatRumah('Dalam Renovasi');
+        $this->buatBantuan($rumah);
+        $surveyor = $rumah->surveyor;
+        $admin    = $this->buatUser('admin');
+
+        // 1. Evaluasi model: future date pada progres selalu terdeteksi anomali
+        $futureDate = now()->addDays(5)->format('Y-m-d');
+        $msgFuture  = $rumah->evaluasiAnomaliProgres($futureDate, 20);
+        $this->assertNotNull($msgFuture);
+        $this->assertStringContainsString('melampaui tanggal hari ini', $msgFuture);
+
+        // 2. Evaluasi model: progres mendahului tanggal registrasi rumah (tanpa jadwal estimasi)
+        $beforeReg = $rumah->created_at->copy()->subDays(2)->format('Y-m-d');
+        $msgBefore = $rumah->evaluasiAnomaliProgres($beforeReg, 20);
+        $this->assertNotNull($msgBefore);
+        $this->assertStringContainsString('mendahului tanggal registrasi rumah', $msgBefore);
+
+        // 3. Evaluasi model: survei future date, mendahului registrasi, & backdate ekstrem
+        $this->assertStringContainsString(
+            'mendahului tanggal registrasi rumah',
+            (string) $rumah->evaluasiAnomaliSurvei($beforeReg)
+        );
+        $this->assertStringContainsString(
+            'melampaui tanggal hari ini',
+            (string) $rumah->evaluasiAnomaliSurvei($futureDate)
+        );
+
+        // 4. Submit progres dengan future date via HTTP -> tercatat is_anomali = true di AuditLog
+        $this->actingAs($surveyor)
+            ->post("/bantuan/{$rumah->id}/progres", $this->dataProgres(40, $futureDate))
+            ->assertRedirect(route('bantuan.progres.index', $rumah))
+            ->assertSessionHas('warning');
+
+        $progresFuture = \App\Models\ProgresRenovasi::where('persentase', 40)->firstOrFail();
+        $this->assertTrue($progresFuture->is_di_luar_jadwal);
+
+        $this->assertDatabaseHas('audit_log', [
+            'aksi'       => 'PROGRES_CREATE',
+            'entitas_id' => $progresFuture->id,
+            'is_anomali' => true,
+        ]);
+
+        // 5. Dashboard Admin menampilkan peringatan anomali
+        $this->actingAs($admin)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertSee('Peringatan Aktivitas Anomali');
+    }
 }

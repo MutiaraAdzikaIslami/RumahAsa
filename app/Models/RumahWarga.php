@@ -257,44 +257,120 @@ class RumahWarga extends Model
     }
 
     /**
-     * SCRUM-191: Evaluasi apakah pengisian progres berada di luar jadwal estimasi yang ditentukan Admin.
-     * Mengembalikan teks keterangan anomali jika di luar jadwal, atau null jika sesuai jadwal.
+     * SCRUM-191: Evaluasi apakah pengisian progres memiliki anomali waktu/jadwal:
+     * - Tanggal progres melampaui waktu saat ini (future date / post-dated)
+     * - Tanggal progres berada di luar jadwal estimasi yang ditentukan Admin
+     * - Jika tidak ada jadwal estimasi: tanggal mendahului registrasi rumah atau backdate ekstrem (> 30 hari)
+     *
+     * Mengembalikan teks keterangan anomali jika terdeteksi anomali, atau null jika normal.
      */
     public function evaluasiAnomaliProgres(string $tanggalProgres, int $persentase): ?string
     {
-        if (!$this->jadwal_progres_mulai && !$this->jadwal_progres_selesai) {
+        $tgl     = \Carbon\Carbon::parse($tanggalProgres)->startOfDay();
+        $hariIni = now()->startOfDay();
+
+        // 1. Future date (post-dated) selalu anomali
+        if ($tgl->gt($hariIni)) {
+            return sprintf(
+                'Anomali: Tanggal progres (%s) melampaui tanggal hari ini (%s).',
+                $tgl->format('d/m/Y'),
+                $hariIni->format('d/m/Y')
+            );
+        }
+
+        // 2. Jika jadwal estimasi ditetapkan, evaluasi terhadap jadwal estimasi
+        if ($this->jadwal_progres_mulai || $this->jadwal_progres_selesai) {
+            if ($this->jadwal_progres_mulai && $tgl->lt($this->jadwal_progres_mulai->copy()->startOfDay())) {
+                return sprintf(
+                    'Tanggal progres (%s) lebih awal dari jadwal mulai estimasi (%s).',
+                    $tgl->format('d/m/Y'),
+                    $this->jadwal_progres_mulai->format('d/m/Y')
+                );
+            }
+
+            if ($this->jadwal_progres_selesai && $tgl->gt($this->jadwal_progres_selesai->copy()->startOfDay())) {
+                return sprintf(
+                    'Tanggal progres (%s) melewati batas jadwal selesai estimasi (%s).',
+                    $tgl->format('d/m/Y'),
+                    $this->jadwal_progres_selesai->format('d/m/Y')
+                );
+            }
+
+            if (
+                $this->jadwal_progres_selesai
+                && $this->target_progres_persentase !== null
+                && $tgl->equalTo($this->jadwal_progres_selesai->copy()->startOfDay())
+                && $persentase < (int) $this->target_progres_persentase
+            ) {
+                return sprintf(
+                    'Progres (%d%%) belum mencapai target estimasi (%d%%) pada batas jadwal (%s).',
+                    $persentase,
+                    (int) $this->target_progres_persentase,
+                    $this->jadwal_progres_selesai->format('d/m/Y')
+                );
+            }
+
             return null;
         }
 
-        $tgl = \Carbon\Carbon::parse($tanggalProgres)->startOfDay();
-
-        if ($this->jadwal_progres_mulai && $tgl->lt($this->jadwal_progres_mulai->copy()->startOfDay())) {
+        // 3. Tanpa jadwal estimasi: cek mendahului tanggal registrasi rumah & backdate ekstrem (> 30 hari)
+        if ($this->created_at && $tgl->lt($this->created_at->copy()->startOfDay())) {
             return sprintf(
-                'Tanggal progres (%s) lebih awal dari jadwal mulai estimasi (%s).',
+                'Anomali: Tanggal progres (%s) mendahului tanggal registrasi rumah (%s).',
                 $tgl->format('d/m/Y'),
-                $this->jadwal_progres_mulai->format('d/m/Y')
+                $this->created_at->format('d/m/Y')
             );
         }
 
-        if ($this->jadwal_progres_selesai && $tgl->gt($this->jadwal_progres_selesai->copy()->startOfDay())) {
+        $selisihMundur = $tgl->diffInDays($hariIni, false);
+        if ($selisihMundur > 30) {
             return sprintf(
-                'Tanggal progres (%s) melewati batas jadwal selesai estimasi (%s).',
+                'Anomali: Tanggal progres (%s) memiliki selisih mundur (backdate) %d hari dari waktu server (%s).',
                 $tgl->format('d/m/Y'),
-                $this->jadwal_progres_selesai->format('d/m/Y')
+                $selisihMundur,
+                $hariIni->format('d/m/Y')
             );
         }
 
-        if (
-            $this->jadwal_progres_selesai
-            && $this->target_progres_persentase !== null
-            && $tgl->equalTo($this->jadwal_progres_selesai->copy()->startOfDay())
-            && $persentase < (int) $this->target_progres_persentase
-        ) {
+        return null;
+    }
+
+    /**
+     * Evaluasi anomali tanggal pengisian survei terhadap tanggal registrasi rumah & waktu server:
+     * - Tanggal survei mendahului tanggal registrasi rumah (created_at)
+     * - Tanggal survei melampaui tanggal hari ini (future date)
+     * - Backdate ekstrem (> 14 hari ke belakang dari waktu pencatatan server)
+     */
+    public function evaluasiAnomaliSurvei(string|\Carbon\CarbonInterface $tanggalSurvei): ?string
+    {
+        $tgl = $tanggalSurvei instanceof \Carbon\CarbonInterface
+            ? $tanggalSurvei->copy()->startOfDay()
+            : \Carbon\Carbon::parse($tanggalSurvei)->startOfDay();
+        $hariIni = now()->startOfDay();
+
+        if ($this->created_at && $tgl->lt($this->created_at->copy()->startOfDay())) {
             return sprintf(
-                'Progres (%d%%) belum mencapai target estimasi (%d%%) pada batas jadwal (%s).',
-                $persentase,
-                (int) $this->target_progres_persentase,
-                $this->jadwal_progres_selesai->format('d/m/Y')
+                'Anomali: Tanggal survei (%s) mendahului tanggal registrasi rumah (%s).',
+                $tgl->format('d/m/Y'),
+                $this->created_at->format('d/m/Y')
+            );
+        }
+
+        if ($tgl->gt($hariIni)) {
+            return sprintf(
+                'Anomali: Tanggal survei (%s) melampaui tanggal hari ini (%s).',
+                $tgl->format('d/m/Y'),
+                $hariIni->format('d/m/Y')
+            );
+        }
+
+        $selisihMundur = $tgl->diffInDays($hariIni, false);
+        if ($selisihMundur > 14) {
+            return sprintf(
+                'Anomali: Tanggal survei (%s) memiliki selisih mundur (backdate) %d hari dari waktu server (%s).',
+                $tgl->format('d/m/Y'),
+                $selisihMundur,
+                $hariIni->format('d/m/Y')
             );
         }
 

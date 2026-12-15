@@ -61,14 +61,25 @@ class SurveiController extends Controller
         $isDraft = $request->input('action') === 'draft';
 
         $rules = [
-            'latitude'  => ['nullable', 'numeric', 'between:-90,90'],
-            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'latitude'       => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude'      => ['nullable', 'numeric', 'between:-180,180'],
+            'tanggal_survei' => ['nullable', 'date'],
         ];
         foreach ($request->input('komponen', []) as $komponenId => $data) {
             $rules["komponen.{$komponenId}.opsi_kondisi_id"] = 'nullable|exists:opsi_kondisi,id';
             $rules["komponen.{$komponenId}.catatan"] = 'nullable|string';
         }
         $validated = $request->validate($rules);
+
+        if ($request->filled('tanggal_survei')) {
+            $survei->update(['tanggal_survei' => $validated['tanggal_survei']]);
+        }
+
+        $tanggalEvaluasi = $validated['tanggal_survei']
+            ?? $survei->tanggal_survei
+            ?? now();
+        $alasanAnomali = $rumah->evaluasiAnomaliSurvei($tanggalEvaluasi);
+        $isAnomali     = $alasanAnomali !== null;
 
         if ($request->filled('latitude') && $request->filled('longitude')) {
             $rumah->update([
@@ -88,6 +99,13 @@ class SurveiController extends Controller
                 ]);
         }
 
+        $auditPayload = [
+            'rumah_id'           => $rumah->id,
+            'kode_registrasi'    => $rumah->kode_registrasi,
+            'tanggal_survei'     => \Carbon\Carbon::parse($tanggalEvaluasi)->format('Y-m-d'),
+            'keterangan_anomali' => $alasanAnomali,
+        ];
+
         if (!$isDraft) {
             $survei->refresh();
             if (!$survei->apakahLengkap()) {
@@ -101,17 +119,29 @@ class SurveiController extends Controller
                 aksi:      AuditLog::AKSI['SURVEI_SUBMIT'],
                 entitas:   'survei_kelayakan',
                 entitasId: $survei->id,
+                dataBaru:  $auditPayload,
+                isAnomali: $isAnomali,
             );
 
-            return redirect()->route('rumah.show', $rumah)->with('success', 'Survei berhasil dikirim ke Verifikator.');
+            $redirect = redirect()->route('rumah.show', $rumah)->with('success', 'Survei berhasil dikirim ke Verifikator.');
+            if ($isAnomali) {
+                $redirect->with('warning', 'Tanggal pengisian survei terdeteksi anomali dan telah ditandai di Audit Log Admin.');
+            }
+            return $redirect;
         }
 
         $this->auditLogger->catat(
             aksi:      AuditLog::AKSI['SURVEI_DRAFT_SAVE'],
             entitas:   'survei_kelayakan',
             entitasId: $survei->id,
+            dataBaru:  $auditPayload,
+            isAnomali: $isAnomali,
         );
 
-        return redirect()->route('rumah.show', $rumah)->with('success', 'Draf survei berhasil disimpan.');
+        $redirect = redirect()->route('rumah.show', $rumah)->with('success', 'Draf survei berhasil disimpan.');
+        if ($isAnomali) {
+            $redirect->with('warning', 'Tanggal pengisian survei terdeteksi anomali dan telah ditandai di Audit Log Admin.');
+        }
+        return $redirect;
     }
 }

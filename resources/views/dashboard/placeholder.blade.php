@@ -581,7 +581,7 @@
                                 Peringatan Aktivitas Anomali ({{ $totalAnomaliLogs }})
                             </h2>
                             <p class="text-xs text-red-700">
-                                Pengisian progres renovasi yang dilakukan di luar jadwal estimasi yang ditetapkan.
+                                Pengisian survei atau progres renovasi yang terdeteksi di luar jadwal estimasi, mendahului registrasi, future date, atau backdate ekstrem.
                             </p>
                         </div>
                     </div>
@@ -592,16 +592,18 @@
                 </div>
                 <div class="divide-y divide-red-200/70 bg-white rounded-xl border border-red-200/80 overflow-hidden">
                     @foreach ($anomaliLogs as $al)
-                        <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div class="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs bg-red-50/40 hover:bg-red-50 transition">
                             <div class="space-y-0.5">
                                 <div class="flex flex-wrap items-center gap-2">
-                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-600 text-white">Di luar jadwal</span>
+                                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-600 text-white" title="{{ $al->data_baru['keterangan_anomali'] ?? 'Anomali tanggal pengisian' }}">
+                                        {{ str_contains($al->aksi ?? '', 'SURVEI') ? 'Anomali Tanggal Survei' : 'Di luar jadwal' }}
+                                    </span>
                                     <span class="font-bold text-slate-900">{{ $al->user?->nama ?? 'Surveyor' }}</span>
                                     @if (!empty($al->data_baru['kode_registrasi']))
                                         <span class="font-mono text-slate-500">&middot; {{ $al->data_baru['kode_registrasi'] }}</span>
                                     @endif
                                 </div>
-                                <p class="text-red-800">{{ $al->data_baru['keterangan_anomali'] ?? 'Pengisian progres di luar jadwal estimasi.' }}</p>
+                                <p class="text-red-800">{{ $al->data_baru['keterangan_anomali'] ?? 'Pengisian dilakukan di luar waktu atau jadwal estimasi yang ditentukan.' }}</p>
                             </div>
                             <span class="text-[11px] font-mono text-slate-500 whitespace-nowrap">
                                 {{ $al->created_at ? \Carbon\Carbon::parse($al->created_at)->format('d M Y, H:i') : '-' }}
