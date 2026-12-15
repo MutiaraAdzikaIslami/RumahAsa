@@ -179,4 +179,22 @@ class PenyaluranBantuanTest extends TestCase
         $this->assertSame('Finishing', $fresh->target_progres_tahap);
         $this->assertGreaterThan(0, $fresh->tahapRenovasi()->count());
     }
+
+    public function test_halaman_dan_modal_catat_bantuan_tidak_membocorkan_label_fr20(): void
+    {
+        $rumah = $this->buatRumah('Penerima Bantuan');
+        $verifikator = $this->buatUser('verifikator');
+
+        $this->actingAs($verifikator)
+            ->get(route('bantuan.salurkan.create', $rumah))
+            ->assertOk()
+            ->assertSee('Catat Bantuan')
+            ->assertDontSee('FR-20');
+
+        $this->actingAs($verifikator)
+            ->get(route('bantuan.penerima.show', $rumah))
+            ->assertOk()
+            ->assertSee('Catat Bantuan')
+            ->assertDontSee('FR-20');
+    }
 }

@@ -403,8 +403,7 @@
 
                     <div class="flex items-start justify-between gap-4">
                         <div>
-                            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">FR-20 &middot; VERIFIKATOR</p>
-                            <h3 class="text-xl font-extrabold text-slate-900 mt-0.5">Catat Bantuan</h3>
+                            <h3 class="text-xl font-extrabold text-slate-900">Catat Bantuan</h3>
                             <p class="text-xs text-slate-500 mt-0.5">Lengkapi informasi bantuan yang diberikan sebelum memulai proses renovasi.</p>
                         </div>
                         <button type="button" @click="openModalCatat = false"
